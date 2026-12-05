@@ -62,7 +62,7 @@ The full parameter table and the sandbox internals are in the
 In the editor:
 
 1. Open the Library's **Elements** tab and find the **math-3d** card under the plugin cards.
-2. Click it (or press Enter) to add a defaults sphere at the playhead, or drag the card onto the
+2. Click it (or press Enter) to add a default sphere at the playhead, or drag the card onto the
    timeline at the drop point.
 3. Select the clip and edit it in the **Inspector**: set `object`, sizes, colours, camera angles.
    Only the fields the chosen object uses are shown — for example `x_expr`/`y_expr`/`z_expr` appear
