@@ -27,6 +27,9 @@ The 1.x documentation is still online as [v1 (legacy)](/docs/v1/getting-started)
 - **Plugins.** Text, shapes, LaTeX, graphs, clip effects, audio effects, animation presets and the Manim
   importer are plugins that run in a sandbox with memory, fuel and time limits. See
   [Plugin authoring](./plugins).
+- **3D.** A bundled `math-3d` plugin draws solids, parametric surfaces and axes with an orbit camera, glTF
+  models load through example plugins, and manim `ThreeDScene` scripts import onto 3D clips. See
+  [3D animations](./3d-animations).
 - **Deterministic rendering.** One pure function of the project and a time produces every frame, so preview,
   export and the test suite agree.
 - **Automation.** Local subtitles, autocut, scene cuts, auto reframe, beat sync, ducking and denoise. See
