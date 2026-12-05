@@ -1,0 +1,187 @@
+---
+title: 3D animations
+sidebar_label: 3D animations
+sidebar_position: 4.5
+description: "3D in AniMathIO 2.5.0: the math-3d plugin, glTF models, manim ThreeDScene import and the render bridge."
+---
+
+# 3D animations
+
+AniMathIO 2.5.0 brought 3D to the timeline. There is no native 3D renderer inside AniMathIO: a 3D
+scene is a **raster-source plugin** clip that renders its own pixels — z-buffered triangles drawn
+by software inside the plugin sandbox. Because the frame is a pure function of the parameters and
+the time, CPU preview, GPU preview and export all show the same pixels, and the project stores only
+the clip and its parameters, never the frames.
+
+There are three ways to get 3D content, plus a companion tool for full renders:
+
+- The bundled **math-3d** plugin draws solids, parametric surfaces, axes and vectors with a
+  keyframeable orbit camera.
+- Example **glTF plugins** show a 3D model file (`.glb`) on the timeline.
+- The manim importer maps a **`ThreeDScene`** script onto math-3d clips.
+- The **animathio-bridge** MCP server renders Blender and manim outside the editor and imports the
+  frames as ordinary media.
+
+## The math-3d plugin
+
+`org.animathio.math-3d` ships with every installer as the ninth bundled plugin. One clip holds one
+object: `sphere`, `cube`, `torus`, `cylinder`, `cone`, `parametric` or none, plus optional 3D axes
+with arrow tips and ticks, and up to 16 vectors drawn as arrows from the origin. Surfaces are
+lit and shaded (manim's default light position, two-sided, 2x2 supersampling by default), and the
+colouring can alternate `color`/`color2` per grid cell like manim's checkerboard surfaces.
+
+Coordinates follow manim's conventions: **z is up**, and the visible frame is 8 world units tall at
+`zoom = 1`. The camera is an orbit camera with `phi` (polar angle, 0 looks straight down), `theta`
+(azimuth), `zoom` and `spin` (degrees per second added to `theta`, the equivalent of manim's
+ambient camera rotation), plus `focal_distance` for the perspective. All number, colour and bool
+parameters are keyframeable in the inspector — so a keyframe on `zoom` or `vector_scale` animates,
+and `spin` orbits on its own.
+
+For `object = parametric` you write the surface as three expressions in `u`, `v` and `t` (seconds):
+
+```text
+x_expr = u
+y_expr = v
+z_expr = 0.75 sin(2 sqrt(u^2 + v^2))
+u_range = -2pi, 2pi
+v_range = -2pi, 2pi
+```
+
+Expressions accept `+ - * / ^`, parentheses, implicit multiplication (`2u`, `0.5 sin(u)`), the
+constants `pi` and `e`, and the functions `sin cos tan asin acos atan exp ln log sqrt abs floor`.
+Names must be separated (`u*v`, not `uv`); ranges and vector components are expressions too. A
+syntax error or a wrong component count turns the clip into an error clip that names the parameter.
+The `quality` setting trades speed for antialiasing (`draft`, `standard`, `high`), and cost scales
+with the canvas and the surface `resolution`.
+
+The full parameter table and the sandbox internals are in the
+[math-3d section of the plugin docs](https://github.com/AniMathIO/AniMathIO/blob/main/docs/plugins.md#first-party-3d-pluginsmath-3d).
+
+## Your first 3D scene
+
+In the editor:
+
+1. Open the Library's **Elements** tab and find the **math-3d** card under the plugin cards.
+2. Click it (or press Enter) to add a default sphere at the playhead, or drag the card onto the
+   timeline at the drop point.
+3. Select the clip and edit it in the **Inspector**: set `object`, sizes, colours, camera angles.
+   Only the fields the chosen object uses are shown — for example `x_expr`/`y_expr`/`z_expr` appear
+   for `parametric` only.
+4. Keyframe what should move: every number, colour and bool field has a keyframe diamond in the
+   inspector, so you can animate `zoom`, `vector_scale` or the camera angles. A non-zero `spin`
+   orbits the camera without any keyframes.
+
+The same scene as a manim script, which the importer turns into the same kind of clip:
+
+```python
+from manim import *
+
+class Ripple(ThreeDScene):
+    def construct(self):
+        self.set_camera_orientation(phi=70 * DEGREES, theta=-60 * DEGREES)
+        surface = Surface(
+            lambda u, v: (u, v, 0.75 * sin(2 * sqrt(u * u + v * v))),
+            u_range=[-2 * PI, 2 * PI],
+            v_range=[-2 * PI, 2 * PI],
+        )
+        self.play(Create(surface))
+        self.begin_ambient_camera_rotation(rate=0.1)
+        self.wait(4)
+```
+
+```bash
+animathio-cli import-manim ripple.py -o ripple.amio
+animathio-cli export ripple.amio --output ripple.mp4
+```
+
+The surface becomes `x_expr = u`, `y_expr = v`, `z_expr = 0.75 sin(2 sqrt(u ^ 2 + v ^ 2))` with
+`u_range = -2pi, 2pi`, and `rate=0.1` becomes `spin` in degrees per second. MCP clients use the
+`import.manim` tool instead of the CLI; there is no dedicated math-3d subcommand — scripted clips
+are added through the generic clip commands ([CLI](./cli), [MCP](./mcp)).
+
+## glTF models
+
+Plugin ABI 1.5.0 adds the opt-in **`asset-read`** capability: a raster source that declares it may
+read the project assets its parameters point at, scoped to the clip's own call and bounded
+(64 MiB per asset, 16 reads and 128 MiB per call, with a fuel cost per byte). Models are read from
+the project's assets, so they survive save/load like any other media.
+
+Two example plugins in the repository use it — **they are not shipped with the installers**; you
+build them from the [plugin examples](https://github.com/AniMathIO/AniMathIO/tree/main/plugins/examples)
+([how to build an `.amplugin`](https://github.com/AniMathIO/AniMathIO/blob/main/docs/plugins.md#building-an-amplugin))
+and install them like community plugins:
+
+- **`import-gltf`** is an importer: drop a `.glb` (or a `.gltf` with its external buffers and
+  images, which it packs into one self-contained `.glb`) and it registers the file as a project
+  asset and adds one glTF viewer clip. A `.glb` cannot be added as plain media — import it through
+  the importer.
+- **`gltf-viewer`** draws the model: a depth-buffered, flat-shaded software rasterizer with 2x2
+  supersampling, each primitive in its material's `baseColorFactor`, with a `yaw`/`pitch`/`spin`/
+  `zoom` orbit camera and keyframeable angles.
+
+The viewer is intentionally minimal: textures, vertex colours, skins, morph targets, animations,
+sparse accessors and non-triangle primitives are skipped, alpha is treated as opaque, and models
+are capped at 1,000,000 triangles. A model is re-parsed on every uncached frame, so large models
+scrub slowly. Details: [reading project assets](https://github.com/AniMathIO/AniMathIO/blob/main/docs/plugins.md#reading-project-assets).
+
+## Importing manim 3D scenes
+
+A manim `ThreeDScene` imports like any scene — `self.add`, `self.play(Create(...))` and `self.wait`
+set the timing — with **one math-3d clip per 3D mobject**, all sharing the same camera. What maps:
+
+- `ThreeDAxes(x_range=[a, b, s], ...)` turns the axes and their ranges on.
+- `Sphere`, `Cube` and `Torus` map to the matching objects with their sizes (`Torus`'s
+  `minor_radius` defaults to a quarter of the major radius, as in manim).
+- `Surface` becomes a parametric clip: the lambda body is translated mechanically (`**` becomes
+  `^`, NumPy and `math` prefixes are stripped, `PI` becomes `pi`). A construct the expression
+  language cannot express warns and skips that mobject.
+- `move_to`/`shift` (including depth with `OUT`/`IN`) set the object centre; an *animated* shift
+  keyframes the centre. `GrowFromCenter` approximates to an opacity fade.
+- `set_camera_orientation(phi=..., theta=..., zoom=...)` and
+  `begin_ambient_camera_rotation(rate=...)` set the clip camera, starting from manim's
+  `ThreeDCamera` default (`phi = 0`, `theta = -90`).
+
+The camera is **scene-global**: the last camera call in `construct` wins for every 3D clip, and
+animating the camera mid-scene is not attempted in 2.5.0.
+
+What does not map comes back as one clear warning naming the mobject or option: `Cylinder`, `Cone`,
+`Prism`, `ParametricFunction`, `Dot3D`, `Line3D`, `Arrow3D`, camera roll (`gamma`),
+`focal_distance`, focus position and `move_camera`, and imported surfaces ignore colour, opacity
+and `resolution` kwargs. Run the import and read the warnings list — it tells you exactly what to
+add back by hand.
+
+The start screen's **Import Manim**, `animathio-cli import-manim` ([CLI](./cli)) and the MCP
+`import.manim` tool ([MCP](./mcp)) all use the same importer.
+
+## Blender and manim renders: the bridge
+
+`animathio-bridge` is a companion MCP server for AI agents that renders **outside** the editor:
+it runs `blender -b` and `manim render --transparent`, then imports the PNG frames (or a movie
+with alpha) into the open project through the control socket, so the agent can write a script,
+render it, look at a frame and check the composed result without leaving the conversation.
+
+The editor's sandbox never starts external programs, so the bridge is a separate program: it is
+**not part of the installers or the Flatpak** and needs Blender and/or Manim Community Edition on
+your machine. It runs the scripts it is given with your user's permissions — that is its purpose —
+so point it only at scripts you trust, as you would run `blender` or `manim` yourself. Build and
+register it from the repository; the tools, options, limits and security notes are in the
+[bridge docs](https://github.com/AniMathIO/AniMathIO/blob/main/docs/bridge.md).
+
+## Limits
+
+The current list lives in
+[issue #291](https://github.com/AniMathIO/AniMathIO/issues/291) under **3D (new in 2.5.0)**. In short:
+
+- Imported manim 3D scenes get one scene-global camera; `Cylinder`, `Cone`, `Prism`, `Dot3D`,
+  `Line3D` and `Arrow3D` are not mapped yet, camera roll and `focal_distance` are skipped, and
+  imported surfaces ignore colour/opacity/`resolution` kwargs.
+- Translucent surfaces show only their nearest layer (no depth sorting); axes have no number
+  labels; one clip holds one object; expressions, ranges and vectors cannot be keyframed — they
+  animate through `t` and `spin` instead.
+- The glTF viewer is flat-shaded, skips textures, vertex colours, skins, morph targets and
+  animations, treats alpha as opaque and caps models at 1,000,000 triangles; neither glTF example
+  ships with the installers.
+- The bridge is a separate program that needs Blender and/or Manim CE installed; Blender renders
+  PNG frames only.
+
+3D shipped with 2.5.0 — see the [release post](/blog/release-v2.5.0) for the rest of the release.
