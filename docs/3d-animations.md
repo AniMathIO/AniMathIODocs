@@ -59,7 +59,7 @@ with the canvas and the surface `resolution`.
 The full parameter table and the sandbox internals are in the
 [math-3d section of the plugin docs](https://github.com/AniMathIO/AniMathIO/blob/main/docs/plugins.md#first-party-3d-pluginsmath-3d).
 
-### Several objects in one clip (new in the next release)
+### Several objects in one clip (new in 2.6.0)
 
 The `objects` parameter holds a JSON list of objects instead of one. Each entry takes the
 per-object parameters (`object`, `size`, `height`, `tube_radius`, `center_x`, `center_y`,
@@ -213,7 +213,7 @@ The current list lives in
   The camera itself is timed since 2.5.1 (see above).
 - Separate clips still composite by track order, so an object on a higher track draws on top even
   when it is behind in 3D — put objects that must occlude each other in one clip, where the
-  `objects` list depth-tests them together (new in the next release); separate clips still share
+  `objects` list depth-tests them together (new in 2.6.0); separate clips still share
   no depth with each other (#446).
 - Translucent surfaces still blend in draw order, not depth order; axes have no number labels;
   per-object fields and the expressions, ranges and vectors cannot be keyframed in the editor —
