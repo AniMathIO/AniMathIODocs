@@ -24,11 +24,13 @@ There are three ways to get 3D content, plus a companion tool for full renders:
 
 ## The math-3d plugin
 
-`org.animathio.math-3d` ships with every installer as the ninth bundled plugin. One clip holds one
-object: `sphere`, `cube`, `torus`, `cylinder`, `cone`, `parametric` or none, plus optional 3D axes
-with arrow tips and ticks, and up to 16 vectors drawn as arrows from the origin. Surfaces are
-lit and shaded (manim's default light position, two-sided, 2x2 supersampling by default), and the
-colouring can alternate `color`/`color2` per grid cell like manim's checkerboard surfaces.
+`org.animathio.math-3d` ships with every installer as the ninth bundled plugin. By default one clip
+holds one object: `sphere`, `cube`, `torus`, `cylinder`, `cone`, `parametric` or none, plus optional
+3D axes with arrow tips and ticks, and up to 16 vectors drawn as arrows from the origin. Several
+objects can also share one clip's depth buffer through the `objects` list (new in the next
+release, below). Surfaces are lit and shaded (manim's default light position, two-sided, 2x2
+supersampling by default), and the colouring can alternate `color`/`color2` per grid cell like
+manim's checkerboard surfaces.
 
 Coordinates follow manim's conventions: **z is up**, and the visible frame is 8 world units tall at
 `zoom = 1`. The camera is an orbit camera with `phi` (polar angle, 0 looks straight down), `theta`
@@ -56,6 +58,31 @@ with the canvas and the surface `resolution`.
 
 The full parameter table and the sandbox internals are in the
 [math-3d section of the plugin docs](https://github.com/AniMathIO/AniMathIO/blob/main/docs/plugins.md#first-party-3d-pluginsmath-3d).
+
+### Several objects in one clip (new in the next release)
+
+The `objects` parameter holds a JSON list of objects instead of one. Each entry takes the
+per-object parameters (`object`, `size`, `height`, `tube_radius`, `center_x`, `center_y`,
+`center_z`, `color`, `color2`, `checkerboard`, `opacity`, `resolution`, `mesh`, and for
+`parametric` the three expressions and their ranges) with the same defaults as the flat
+parameters, so an entry only restates what it changes. Numbers accept expressions of `t`
+(seconds), so `"center_z": "2 sin(t)"` moves without keyframes. A clip holds at most 16 objects
+and 64 KiB of `objects` JSON. The clip keeps its one camera, its axes and its vectors, and all
+listed entries are depth-tested together, so nearer surfaces hide farther ones however the list
+orders them — put objects that must occlude each other in one clip.
+
+A sphere inside a torus in one clip:
+
+```json
+[
+  { "object": "sphere", "size": 0.8, "color": [250, 120, 80, 255] },
+  { "object": "torus", "size": 1.5, "tube_radius": 0.5, "center_z": "0.5 sin(t)" }
+]
+```
+
+While the list holds an entry, the inspector hides the single-object fields; clearing the list
+brings them back. Per-object fields are not keyframeable in the editor — animate them through
+`t` expressions.
 
 ## Your first 3D scene
 
@@ -184,11 +211,15 @@ The current list lives in
   `move_camera` are not mapped yet (each comes back as a clear warning), camera roll and
   `focal_distance` are skipped, and imported surfaces ignore colour/opacity/`resolution` kwargs.
   The camera itself is timed since 2.5.1 (see above).
-- Separate 3D clips share no depth: clips are layered like any other track, so an object on a
-  higher track draws on top even when it is behind in 3D (#446).
-- Translucent surfaces show only their nearest layer (no depth sorting); axes have no number
-  labels; one clip holds one object; expressions, ranges and vectors cannot be keyframed — they
-  animate through `t` and `spin` instead.
+- Separate clips still composite by track order, so an object on a higher track draws on top even
+  when it is behind in 3D — put objects that must occlude each other in one clip, where the
+  `objects` list depth-tests them together (new in the next release); separate clips still share
+  no depth with each other (#446).
+- Translucent surfaces still blend in draw order, not depth order; axes have no number labels;
+  per-object fields and the expressions, ranges and vectors cannot be keyframed in the editor —
+  they animate through `t` and `spin` instead.
+- Imported manim 3D scenes still produce one clip per 3D mobject, so the objects of one scene
+  stay in separate clips until a grouping import ships.
 - The glTF viewer is flat-shaded, skips textures, vertex colours, skins, morph targets and
   animations, treats alpha as opaque and caps models at 1,000,000 triangles; neither glTF example
   ships with the installers.
