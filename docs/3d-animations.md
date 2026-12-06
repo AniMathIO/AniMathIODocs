@@ -127,7 +127,7 @@ scrub slowly. Details: [reading project assets](https://github.com/AniMathIO/Ani
 ## Importing manim 3D scenes
 
 A manim `ThreeDScene` imports like any scene — `self.add`, `self.play(Create(...))` and `self.wait`
-set the timing — with **one math-3d clip per 3D mobject**, all sharing the same camera. What maps:
+set the timing — with **one math-3d clip per 3D mobject**, all following the same camera timeline. What maps:
 
 - `ThreeDAxes(x_range=[a, b, s], ...)` turns the axes and their ranges on.
 - `Sphere`, `Cube` and `Torus` map to the matching objects with their sizes (`Torus`'s
@@ -137,12 +137,20 @@ set the timing — with **one math-3d clip per 3D mobject**, all sharing the sam
   language cannot express warns and skips that mobject.
 - `move_to`/`shift` (including depth with `OUT`/`IN`) set the object centre; an *animated* shift
   keyframes the centre. `GrowFromCenter` approximates to an opacity fade.
-- `set_camera_orientation(phi=..., theta=..., zoom=...)` and
-  `begin_ambient_camera_rotation(rate=...)` set the clip camera, starting from manim's
-  `ThreeDCamera` default (`phi = 0`, `theta = -90`).
+- `set_camera_orientation(phi=..., theta=..., zoom=...)`, `begin_ambient_camera_rotation(rate=...)`
+  and `stop_ambient_camera_rotation` are recorded as timed camera events at the point of the script
+  where they are called, starting from manim's `ThreeDCamera` default (`phi = 0`, `theta = -90`).
 
-The camera is **scene-global**: the last camera call in `construct` wins for every 3D clip, and
-animating the camera mid-scene is not attempted in 2.5.0.
+The camera is **timed** (fixed in 2.5.1): camera calls no longer collapse to one scene-wide
+snapshot, but become camera keyframes on every 3D clip. A `set_camera_orientation` call is an
+instant change that applies from that moment on (stepped keyframes on `phi`, `theta` and `zoom`),
+and `begin_ambient_camera_rotation` / `stop_ambient_camera_rotation` switch a smooth orbit on and
+off at that moment (the `theta` keyframes interpolate linearly, so the camera keeps turning for as
+long as the rotation is on). Each clip gets the camera state for its own time window, and rotation
+is measured in scene time, so a clip that starts halfway through the scene joins the camera exactly
+where the scene is at that point — two clips of one scene always orbit in phase. Long orbits are
+split at `math-3d`'s ±720° `theta` limit and wrap seamlessly (an extreme spin rate warns once and
+then clamps).
 
 What does not map comes back as one clear warning naming the mobject or option: `Cylinder`, `Cone`,
 `Prism`, `ParametricFunction`, `Dot3D`, `Line3D`, `Arrow3D`, camera roll (`gamma`),
@@ -172,9 +180,12 @@ register it from the repository; the tools, options, limits and security notes a
 The current list lives in
 [issue #291](https://github.com/AniMathIO/AniMathIO/issues/291) under **3D (new in 2.5.0)**. In short:
 
-- Imported manim 3D scenes get one scene-global camera; `Cylinder`, `Cone`, `Prism`, `Dot3D`,
-  `Line3D` and `Arrow3D` are not mapped yet, camera roll and `focal_distance` are skipped, and
-  imported surfaces ignore colour/opacity/`resolution` kwargs.
+- Imported manim 3D scenes: `Cylinder`, `Cone`, `Prism`, `Dot3D`, `Line3D`, `Arrow3D` and
+  `move_camera` are not mapped yet (each comes back as a clear warning), camera roll and
+  `focal_distance` are skipped, and imported surfaces ignore colour/opacity/`resolution` kwargs.
+  The camera itself is timed since 2.5.1 (see above).
+- Separate 3D clips share no depth: clips are layered like any other track, so an object on a
+  higher track draws on top even when it is behind in 3D (#446).
 - Translucent surfaces show only their nearest layer (no depth sorting); axes have no number
   labels; one clip holds one object; expressions, ranges and vectors cannot be keyframed — they
   animate through `t` and `spin` instead.
