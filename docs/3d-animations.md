@@ -154,7 +154,11 @@ scrub slowly. Details: [reading project assets](https://github.com/AniMathIO/Ani
 ## Importing manim 3D scenes
 
 A manim `ThreeDScene` imports like any scene — `self.add`, `self.play(Create(...))` and `self.wait`
-set the timing — with **one math-3d clip per 3D mobject**, all following the same camera timeline. What maps:
+set the timing, and every clip follows the same camera timeline. Since 2.7.0 the 3D mobjects that are
+on screen together become **one math-3d clip with an `objects` list**, so they rasterize into one
+shared depth buffer and occlude each other correctly — a sphere inside a torus shows through the hole
+instead of blending in track order. A scene with a single 3D mobject, and every 2D scene, imports
+exactly as before. What maps:
 
 - `ThreeDAxes(x_range=[a, b, s], ...)` turns the axes and their ranges on.
 - `Sphere`, `Cube` and `Torus` map to the matching objects with their sizes (`Torus`'s
@@ -178,6 +182,23 @@ is measured in scene time, so a clip that starts halfway through the scene joins
 where the scene is at that point — two clips of one scene always orbit in phase. Long orbits are
 split at `math-3d`'s ±720° `theta` limit and wrap seamlessly (an extreme spin rate warns once and
 then clamps).
+
+### Grouping (new in 2.7.0)
+
+The importer partitions the mapped 3D mobjects (`ThreeDAxes`, `Sphere`, `Cube`, `Torus`, `Surface`)
+into **connected groups of time overlap**: mobjects that are on screen at the same time share one
+clip and its z-buffer, and ranges that touch without sharing a frame (`[0, 1)` and `[1, 2)`) stay
+apart. A single candidate keeps the old flat per-mobject clip. A group past the 16-object list
+limit splits into same-camera clips with one warning, and occlusion is then only correct within each
+clip. Inside an entry, linear fades and appear/remove windows are exact, because the plugin clamps
+every per-object number (including `opacity`) to its schema range on every frame. The first axes
+mobject of a group configures the clip-level axes and ranges, so axes finally occlude correctly
+behind solids; a fading or partial-span axes mobject (and a second axes set) keeps its own clip. A
+mobject whose animation no entry expression can reach — an eased (`rate_func=smooth`) or stacked
+fade, or an animated `move_to`/`shift` centre — keeps the old one-clip-per-mobject output and gets
+one warning naming the mobject and the reason, but only when another groupable 3D mobject is on
+screen at the same time: mobjects that share with nobody keep their own clips silently, exactly as a
+scene with a single 3D mobject imports unchanged.
 
 What does not map comes back as one clear warning naming the mobject or option: `Cylinder`, `Cone`,
 `Prism`, `ParametricFunction`, `Dot3D`, `Line3D`, `Arrow3D`, camera roll (`gamma`),
@@ -218,8 +239,10 @@ The current list lives in
 - Translucent surfaces still blend in draw order, not depth order; axes have no number labels;
   per-object fields and the expressions, ranges and vectors cannot be keyframed in the editor —
   they animate through `t` and `spin` instead.
-- Imported manim 3D scenes still produce one clip per 3D mobject, so the objects of one scene
-  stay in separate clips until a grouping import ships.
+- Imported manim 3D scenes group on-screen 3D mobjects into one shared-depth clip (new in 2.7.0,
+  see above); a split group still shares no depth across its clips, so occlusion across two clips of
+  one group stays painter's-order (warned at import), and eased or stacked fades, animated centres
+  and fading or partial-span axes keep their own clips with a warning.
 - The glTF viewer is flat-shaded, skips textures, vertex colours, skins, morph targets and
   animations, treats alpha as opaque and caps models at 1,000,000 triangles; neither glTF example
   ships with the installers.
