@@ -163,6 +163,12 @@ exactly as before. What maps:
 - `ThreeDAxes(x_range=[a, b, s], ...)` turns the axes and their ranges on.
 - `Sphere`, `Cube` and `Torus` map to the matching objects with their sizes (`Torus`'s
   `minor_radius` defaults to a quarter of the major radius, as in manim).
+- `Cylinder` and `Cone` map to the native `cylinder` and `cone` objects when aligned with the z axis;
+  tilted directions become capped parametric shapes. A `Cone` sits with its apex at the construction
+  origin, as in manim. `Prism(dimensions=[dx, dy, dz])` becomes a `cube` when the three dimensions
+  match, otherwise a closed parametric box. `Dot3D(point, radius)` becomes a sphere at the point,
+  `Line3D(start, end)` a tube between the two points, and `Arrow3D` imports as two entries — shaft and
+  cone tip — counting as two slots toward the 16-object limit (new in 2.8.0).
 - `Surface` becomes a parametric clip: the lambda body is translated mechanically (`**` becomes
   `^`, NumPy and `math` prefixes are stripped, `PI` becomes `pi`). A construct the expression
   language cannot express warns and skips that mobject.
@@ -185,7 +191,8 @@ then clamps).
 
 ### Grouping (new in 2.7.0)
 
-The importer partitions the mapped 3D mobjects (`ThreeDAxes`, `Sphere`, `Cube`, `Torus`, `Surface`)
+The importer partitions the mapped 3D mobjects (`ThreeDAxes`, `Sphere`, `Cube`, `Torus`, `Surface`,
+`Cylinder`, `Cone`, `Prism`, `Dot3D`, `Line3D`, `Arrow3D` — new in 2.8.0)
 into **connected groups of time overlap**: mobjects that are on screen at the same time share one
 clip and its z-buffer, and ranges that touch without sharing a frame (`[0, 1)` and `[1, 2)`) stay
 apart. A single candidate keeps the old flat per-mobject clip. A group past the 16-object list
@@ -200,9 +207,10 @@ one warning naming the mobject and the reason, but only when another groupable 3
 screen at the same time: mobjects that share with nobody keep their own clips silently, exactly as a
 scene with a single 3D mobject imports unchanged.
 
-What does not map comes back as one clear warning naming the mobject or option: `Cylinder`, `Cone`,
-`Prism`, `ParametricFunction`, `Dot3D`, `Line3D`, `Arrow3D`, camera roll (`gamma`),
-`focal_distance`, focus position and `move_camera`, and imported surfaces ignore colour, opacity
+What does not map comes back as one clear warning naming the mobject or option: `ParametricFunction`
+and `Cuboid`, camera roll (`gamma`), `focal_distance`, focus position and `move_camera`;
+constructor `color`/`opacity` kwargs on 3D primitives are not mapped (as for
+`Sphere`/`Cube` before), and imported surfaces ignore colour, opacity
 and `resolution` kwargs. Run the import and read the warnings list — it tells you exactly what to
 add back by hand.
 
@@ -228,10 +236,15 @@ register it from the repository; the tools, options, limits and security notes a
 The current list lives in
 [issue #291](https://github.com/AniMathIO/AniMathIO/issues/291) under **3D (new in 2.5.0)**. In short:
 
-- Imported manim 3D scenes: `Cylinder`, `Cone`, `Prism`, `Dot3D`, `Line3D`, `Arrow3D` and
-  `move_camera` are not mapped yet (each comes back as a clear warning), camera roll and
+- Imported manim 3D scenes: `ParametricFunction`, `Cuboid` and `move_camera` are not mapped yet
+  (each comes back as a clear warning), constructor `color`/`opacity` kwargs on 3D primitives are not
+  mapped (as for `Sphere`/`Cube` before), camera roll and
   `focal_distance` are skipped, and imported surfaces ignore colour/opacity/`resolution` kwargs.
-  The camera itself is timed since 2.5.1 (see above).
+  The camera itself is timed since 2.5.1 (see above); `Cylinder`, `Cone`, `Prism`, `Dot3D`, `Line3D`
+  and `Arrow3D` map since 2.8.0 (see above).
+- An imported `Arrow3D` always uses a two-entry `objects` list (shaft + cone tip, since 2.8.0), so
+  animated `center_*` keyframes do not apply to it and `.animate.shift`/`move_to` on an `Arrow3D`
+  emits a warning.
 - Separate clips still composite by track order, so an object on a higher track draws on top even
   when it is behind in 3D — put objects that must occlude each other in one clip, where the
   `objects` list depth-tests them together (new in 2.6.0); separate clips still share
