@@ -26,7 +26,8 @@ There are three ways to get 3D content, plus a companion tool for full renders:
 
 `org.animathio.math-3d` ships with every installer as the ninth bundled plugin. By default one clip
 holds one object: `sphere`, `cube`, `torus`, `cylinder`, `cone`, `parametric` or none, plus optional
-3D axes with arrow tips and ticks, and up to 16 vectors drawn as arrows from the origin. Several
+3D axes with arrow tips and ticks — with opt-in tick number labels since 2.9.0 (`axis_labels`) —
+and up to 16 vectors drawn as arrows from the origin. Several
 objects can also share one clip's depth buffer through the `objects` list (new in the next
 release, below). Surfaces are lit and shaded (manim's default light position, two-sided, 2x2
 supersampling by default), and the colouring can alternate `color`/`color2` per grid cell like
@@ -249,8 +250,9 @@ The current list lives in
   when it is behind in 3D — put objects that must occlude each other in one clip, where the
   `objects` list depth-tests them together (new in 2.6.0); separate clips still share
   no depth with each other (#446).
-- Translucent surfaces still blend in draw order, not depth order; axes have no number labels;
-  per-object fields and the expressions, ranges and vectors cannot be keyframed in the editor —
+- Translucent surfaces still blend in draw order, not depth order; axis tick number labels are
+  opt-in (`axis_labels`, new in 2.9.0) and off by default; per-object fields and the expressions,
+  ranges and vectors cannot be keyframed in the editor —
   they animate through `t` and `spin` instead.
 - Imported manim 3D scenes group on-screen 3D mobjects into one shared-depth clip (new in 2.7.0,
   see above); a split group still shares no depth across its clips, so occlusion across two clips of
