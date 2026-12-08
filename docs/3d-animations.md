@@ -208,8 +208,8 @@ one warning naming the mobject and the reason, but only when another groupable 3
 screen at the same time: mobjects that share with nobody keep their own clips silently, exactly as a
 scene with a single 3D mobject imports unchanged.
 
-What does not map comes back as one clear warning naming the mobject or option: `ParametricFunction`
-and `Cuboid`, camera roll (`gamma`), `focal_distance`, focus position and `move_camera`;
+What does not map comes back as one clear warning naming the mobject or option: `ParametricFunction`,
+camera roll (`gamma`), `focal_distance`, focus position and `move_camera`;
 constructor `color`/`opacity` kwargs on 3D primitives are not mapped (as for
 `Sphere`/`Cube` before), and imported surfaces ignore colour, opacity
 and `resolution` kwargs. Run the import and read the warnings list — it tells you exactly what to
@@ -237,7 +237,7 @@ register it from the repository; the tools, options, limits and security notes a
 The current list lives in
 [issue #291](https://github.com/AniMathIO/AniMathIO/issues/291) under **3D (new in 2.5.0)**. In short:
 
-- Imported manim 3D scenes: `ParametricFunction`, `Cuboid` and `move_camera` are not mapped yet
+- Imported manim 3D scenes: `ParametricFunction` and `move_camera` are not mapped yet
   (each comes back as a clear warning), constructor `color`/`opacity` kwargs on 3D primitives are not
   mapped (as for `Sphere`/`Cube` before), camera roll and
   `focal_distance` are skipped, and imported surfaces ignore colour/opacity/`resolution` kwargs.
