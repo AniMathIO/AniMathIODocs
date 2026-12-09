@@ -20,13 +20,15 @@ Five tabs share the Library panel:
 
 - **Media**: imported media as a grid or list, with search, kind filters, durations, resolutions, audio
   waveforms and hover scrubbing of video posters. Click a card to add it at the playhead or drag it onto a
-  track. Ctrl+I imports without inserting. The microphone button records audio straight into the library
+  track; on a project without tracks, clicking or dropping media creates one. Ctrl+I imports without inserting.
+  The microphone button records audio straight into the library
   (see [Record audio](#record-audio)).
 - **Elements**: text, shapes, LaTeX, graphs and third-party clip sources. See [Math objects](./math-objects).
 - **Effects**: video and audio effects, transitions, animation presets and **Write on**.
 - **Plugins**: installed-plugin inventory, versions and load status. See [Community plugins](./community-plugins).
 - **Titles**: eight animated compositions (centered title, title and subtitle, lower third, caption bar,
-  chapter card, end card, kinetic word pop, math title). Double-click to add five seconds at the playhead.
+  chapter card, end card, kinetic word pop, math title). Double-click or a card's + button adds five seconds
+  at the playhead.
 
 ![The media pool as a thumbnail grid](/img/v2/editor-media.webp)
 
@@ -54,7 +56,12 @@ is off when `ANIMATHIO_AUDIO=none`.
 The selected clip shows a transform gizmo: drag inside to move (snapping to the canvas centre and edges),
 drag a corner or edge to scale (Shift keeps the aspect ratio), and drag the handle above the box to rotate
 (Shift snaps to 15 degrees). A drag previews without touching the history and lands as one undo step.
-Clicking the canvas selects the topmost clip under the pointer; Alt-click cycles through the stack.
+Clicking the canvas selects the topmost clip under the pointer; Alt-click cycles through the stack. A pill
+under the canvas shows the live values in the inspector's units: percent for position and scale, degrees
+for rotation. An empty project's viewer offers **Add LaTeX…**, **Add text** and **Import media…** buttons
+so the first step is one click away.
+
+![The empty-viewer quick actions: Add LaTeX…, Add text and Import media…](/img/v2/editor-quick-actions.webp)
 
 The viewer header has zoom, safe-area, rule-of-thirds and checkerboard toggles. The transport shows a large
 timecode (click it to type one), edit and frame stepping, play, loop and the shuttle-speed badge.
@@ -65,8 +72,14 @@ timecode (click it to type one), edit and frame stepping, play, loop and the shu
 
 Sections are collapsible cards with a reset button each. Drag a field label to scrub a value (Shift for fine,
 Ctrl for coarse) as one undo step. Every animatable property has a keyframe diamond with previous and next
-key arrows. With several clips selected, the Transform fields edit all of them at once. Rotation is shown in
+key arrows visible at rest; once a property is keyed, an edit at another playhead time adds a keyframe there.
+While the selected clip is animated, an **Auto-keying** bar under the inspector header names the animated
+properties and carries clip-wide previous/next keyframe buttons, and `[` and `]` jump between the selected
+clip's keyframes from the timeline, viewer or inspector. The Animations section sits above Speed and
+Effects. With several clips selected, the Transform fields edit all of them at once. Rotation is shown in
 degrees. Opacity sits under Compositing; Speed, Animations, Effects and Audio have their own sections.
+
+![Inspector keyframe diamonds with previous/next arrows, the Auto-keying bar and the Animations section](/img/v2/editor-keyframe-inspector.webp)
 
 A clip whose effect plugin is not loaded gets an amber warning badge in the timeline, a warning row in the
 inspector and a toast.
@@ -82,10 +95,16 @@ engaged snap draws a yellow guide.
 
 Tools follow Premiere Pro: Select (V), Blade (C), Ripple trim (B), Rate stretch (R), Slip (Y), Slide (U),
 Rolling edit (N) and Hand (H). Ctrl+K adds an edit, Q and W ripple-trim to the playhead, J, K and L shuttle,
-and I and O set the in and out points. Each drag is one undo step. The full table is on
+and I and O set the in and out points. Trims, moves and keyframe drags show a live readout in the timeline
+header (duration and offset for trims and moves, the timecode for a dragged keyframe), and the selected clip's
+timeline keyframes draw on a lane line. Each drag is one undo step. The full table is on
 [Keyboard shortcuts](./keyboard-shortcuts).
 
 ![The timeline with tools, tracks and clips](/img/v2/editor-timeline.webp)
+
+![Timeline keyframes on the lane line, with a keyframe mid-drag and its readout](/img/v2/editor-keyframe-timeline.webp)
+
+![A trim in progress with the live duration and offset readout](/img/v2/editor-trim-readout.webp)
 
 Press M to drop a marker; markers snap and ride along with ripple edits. They also drive
 [beat sync](./captions-and-automation#beat-sync).
@@ -112,7 +131,8 @@ and GPU renderers and is used by the gizmo and hit testing.
 ## Export
 
 **Export** opens a form with a Format selector (MP4 with H.264 and AAC, the default, or WebM with VP9 and Opus;
-switching it rewrites a `.mp4` or `.webm` extension in the path), a path chooser, whole project, in and out range or a custom range, and the
+switching it rewrites a `.mp4` or `.webm` extension in the path), a path chooser, a whole/in-out/custom Range
+segmented control, and the
 presets `youtube_1080p`, `youtube_4k`, `shorts_vertical`, `square` and `portrait`. Presets apply to a snapshot
 of the project and leave project settings unchanged. **Add to queue** or **Export now** snapshots the project
 into a job; the export queue (status bar) runs jobs one at a time with progress, ETA and cancel.

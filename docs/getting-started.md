@@ -48,7 +48,9 @@ and follow the [install page](./install). Each installer ships the editor (`anim
 
 1. **Start.** Launch AniMathIO. The start screen offers canvas presets (1080p, 4K, 9:16, square, 4:5),
    templates, recent projects, and Open, Import v1 and Import Manim.
-2. **Add media.** Drop files on the Library, or press Ctrl+I. A video with sound adds a linked audio clip.
+2. **Add media.** An empty project's viewer offers **Add LaTeX…**, **Add text** and **Import media…** buttons.
+   Drop files on the Library, or press Ctrl+I; on a project without tracks, dropped or clicked media creates
+   one. A video with sound adds a linked audio clip.
 3. **Add a math object.** Open the **Elements** tab in the Library, pick LaTeX, Plot, Vector and so on, edit it in
    the dialog and press Add. See [Math objects](./math-objects).
 4. **Edit.** Cut with the blade (C) or Ctrl+K, trim, move, and animate with keyframes or the animation
