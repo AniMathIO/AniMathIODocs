@@ -70,6 +70,8 @@ later clips on that track left. Markers follow the ripple setting.
 | ShuttleForward | `l` |
 | PreviousEdit | `up` |
 | NextEdit | `down` |
+| PreviousKeyframe (selected clip, all properties) | `[` |
+| NextKeyframe (selected clip, all properties) | `]` |
 | PreviousFrame | `left` |
 | NextFrame | `right` |
 | BackFiveFrames | `shift-left` |
