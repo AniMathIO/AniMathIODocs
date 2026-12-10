@@ -43,7 +43,11 @@ and `spin` orbits on its own.
 Each object can also rotate on its own axes (new in 2.11.0): `rotate_x`, `rotate_y` and `rotate_z`
 take degrees, and an object rotates about its own centre — X, then Y, then Z — before it is placed at
 its centre position. The axes and vectors keep the clip's unrotated frame, and lighting follows the
-rotated geometry. In single-object mode the inspector shows them as **Rotate X/Y/Z**.
+rotated geometry. In single-object mode the inspector shows them as **Rotate X/Y/Z**, and since 2.12.0 they
+are also in the clip's **Quick edit** section, next to object, size and colour and ahead of the camera
+angles. There the clip transform's 2D rotation reads **Clip rotation** (it turns the whole rendered clip),
+so the three kinds stay apart: Clip rotation turns the frame, Rotate X/Y/Z turn the object, and camera
+`phi`/`theta` orbit the scene. Degree fields show a `°` suffix.
 
 For `object = parametric` you write the surface as three expressions in `u`, `v` and `t` (seconds):
 
