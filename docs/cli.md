@@ -9,12 +9,59 @@ description: "Every animathio-cli subcommand, generated from --help."
 
 # CLI reference
 
-Text, shape and effect renders require the bundled WASM components. Run
-`scripts/build-plugins.sh` first; for unpackaged release binaries set
-`ANIMATHIO_PLUGIN_DIR=target/plugins`. PNG renders, sequences and MP4 exports all
-resolve clips through the plugin host.
+Headless project creation, validation, PNG rendering, MP4/WebM export, importers, audio/video tools, and the MCP stdio server.
 
-Headless project validation, PNG rendering, MP4 export, importers and the MCP sidecar.
+## Quickstart
+
+### Where to get `animathio-cli`
+
+Release installers on the [latest release](https://github.com/AniMathIO/AniMathIO/releases/latest) bundle `animathio-cli` alongside the desktop editor and all first-party `.amplugin` bundles:
+
+- **Linux (`.deb`)**: `/usr/bin/animathio-cli` (already on `PATH`; plugins in `/usr/lib/animathio/plugins`).
+- **Linux (`.AppImage`)**: extract with `--appimage-extract` and run `squashfs-root/usr/bin/animathio-cli`.
+- **Linux (Flatpak)**: `flatpak run --command=sh com.animathio.AniMathIO -c 'animathio-cli ...'`.
+- **Windows (NSIS `.exe`)**: `animathio-cli.exe` in the install folder next to `animathio.exe`.
+- **macOS (`.dmg`)**: `/Applications/AniMathIO.app/Contents/MacOS/animathio-cli`.
+
+From a source checkout, build the plugins and CLI first:
+
+```bash
+scripts/build-plugins.sh
+CARGO_BUILD_JOBS=3 CARGO_PROFILE_DEV_DEBUG=line-tables-only nice -n 19 ionice -c3 \
+  cargo build -p animathio-cli --locked
+export ANIMATHIO_PLUGIN_DIR="$PWD/target/plugins"
+```
+
+### Common recipes
+
+```bash
+# 1. Create a sample or template project and validate its model + asset hashes
+animathio-cli new-sample -o sample.amio
+animathio-cli new --template math_explainer -o lesson.amio
+animathio-cli validate lesson.amio
+
+# 2. Render a single frame to PNG (at frame 30 or 1.25s)
+animathio-cli render lesson.amio --frame 30 -o frame.png
+animathio-cli render lesson.amio --time 1.25 -o timed.png
+
+# 3. Export MP4 (H.264 + AAC) or WebM (VP9 + Opus)
+animathio-cli export lesson.amio -o out.mp4 --preset youtube_1080p
+animathio-cli export lesson.amio -o out.webm
+
+# 4. Import a Manim Community script without running Python
+animathio-cli import-manim scene.py -o imported.amio
+
+# 5. Start the MCP stdio server (headless against a file, or attached to `animathio --control`)
+animathio-cli mcp --project lesson.amio
+animathio-cli mcp
+```
+
+---
+
+## Command reference
+
+Text, shape, math, and effect renders require the bundled WASM components (already bundled in release installers; for unpackaged builds run `scripts/build-plugins.sh` and set `ANIMATHIO_PLUGIN_DIR=target/plugins`). PNG renders, sequences, and MP4/WebM exports all resolve clips through the plugin host.
+
 The `text` blocks below are the binary's own `--help` output: `scripts/check-docs.sh`
 fails when they drift, and `scripts/check-docs.sh --fix-cli` regenerates them from a
 built `animathio-cli`.
@@ -74,6 +121,65 @@ exclusive. `--time` accepts exact decimal seconds (`1.25`) or integer ticks with
 `ticks` suffix (`705600000ticks`); 705,600,000 ticks = 1 second. Output size
 defaults to the project's canvas (640×360 when it is unset) unless overridden.
 
+### Memory model
+
+Encoded assets (images, video, audio) are held in memory once and shared: the project,
+preview, `render`/`render_frame` and an export all read the same allocation. A `.amio`
+archive allows up to 1 GiB per asset and 4 GiB in total.
+
+PNG image sequences (`MediaKind::Sequence`, the `AMSEQ001` container) are disk-backed
+instead. Loading a project (`.amio` or `project.json` with `assets/`) or importing a
+sequence streams the container into a content-addressed **asset cache**, verifying its
+BLAKE3 hash on the way, and frames are then read and decoded one at a time on demand. Such
+a sequence may be up to 64 GiB (and at most `10,000` frames of `64 MiB` each), does not
+count toward the 4 GiB in-memory total, and costs memory only for its frame index and the
+decoded frame caches, so exporting it needs about the same memory as a short one. Every
+frame read is bounds-checked and decoded with the same PNG limits as at import. Because
+the cache holds its own verified copy, the source archive can be saved over, moved or
+deleted while the project is open; a cache file that is truncated underneath makes the
+affected frames fail to decode instead of returning wrong pixels.
+
+Cache entries are trusted only while they still match their hash. Loading a project
+re-hashes an existing entry before reusing it and replaces it from the project when it no
+longer matches, so a cache file changed or cut short on disk is repaired by reopening the
+project. Saving re-hashes every disk-backed asset as it is copied out of the cache; if one
+changed, the save fails, the previous file is kept, and the message says to reopen the
+project.
+
+The cache lives in `$ANIMATHIO_ASSET_CACHE` when set, else in the per-user cache directory
+(`~/.cache/animathio/assets` on Linux, `~/Library/Caches/animathio/assets` on macOS,
+`%LOCALAPPDATA%\animathio\assets` on Windows). Point `$ANIMATHIO_ASSET_CACHE` only at a
+directory of your own, never at one shared with other users: entries are verified, but
+another user could fill or delete them. A symlink, FIFO or file in place of the directory
+or of an entry is refused, never followed or opened: entries are opened without following
+links (and without blocking on a FIFO) and the opened handle is checked to be a regular file.
+Without a per-user cache directory, or when the directory cannot be created or written to,
+sequences fall back to memory with a 1 GiB limit, and
+the error for a larger sequence says that the asset cache is unavailable (the editor also
+shows why in a notice).
+
+Disk use: the cache holds one copy of each sequence besides the project that contains it,
+so an open `.amio` with a 10 GiB sequence uses about 20 GiB. Importing a sequence briefly
+takes twice its size in the cache directory, because the frames are staged before the
+container is packed. Before writing a new or repaired entry, a load or import checks the
+free space and refuses with a message when less than 1 GiB (or 5% of the file system) would
+remain; reusing a verified entry needs no free space. Writes in flight in the same process
+reserve their size, so concurrent loads and imports share one budget; other processes using
+the same cache are not counted. Windows has no such check yet, so a full disk fails the
+write instead. In the editor, opening another project, or starting a new one, cancels a
+project still loading: its copy stops and publishes nothing. A file is not opened while it
+is being saved, nor saved while it is being opened. The total cache size has no cap.
+Entries are kept for 30 days after their last use; entries and abandoned temporary files
+(after a day) are removed when the editor or the CLI next opens the cache. To reclaim the
+space at once, quit the editor and delete the cache directory: projects keep their own copy
+and refill it the next time they open.
+
+Saving streams every asset into the archive (uncompressed entries; ZIP64 for entries over
+`u32::MAX` bytes, and for entries that start past that offset) without building it in memory, so a large disk-backed sequence is copied
+from the cache into the new `.amio` chunk by chunk. The editor's autosave pauses for
+projects with a disk-backed sequence or more than 1 GiB of media, and says so: copying them
+every few seconds would load the disk and hold up manual saves.
+
 ## `render`
 
 Render one frame to PNG. Exactly one of `--frame` or `--time` is required.
@@ -103,6 +209,9 @@ animathio-cli render sample.amio --time 1.25 -o timed.png
 animathio-cli render sample.amio --time 705600000ticks -o one-second.png
 animathio-cli render sample.amio --frame 0 --width 1280 --height 720 -o wide.png
 ```
+
+PNG outputs from `render` and `render-seq` refuse to overwrite the input project,
+including aliases through symlinks and hard links.
 
 ## `render-seq`
 
@@ -219,10 +328,22 @@ animathio-cli validate sample.amio
 ## `import-media`
 
 Create a new `.amio` project from one video or audio file (the file is embedded as a
-content-addressed asset and must be at most 1 GiB). A video with an audio stream
+content-addressed asset; single-file media probes are capped at 256 MiB and project archives
+allow up to 1 GiB per asset). A video with an audio stream
 becomes linked video and audio clips on separate tracks (they move, trim, split and
-delete together); a video without audio stays video-only. Use MCP `add_media` to add
-media, including images, to an existing project.
+delete together); a video without audio stays video-only. Alpha channels in VP9
+WebM (`yuva420p`) and Apple ProRes 4444 MOV (`ap4h`/`ap4x`) are preserved and
+composited over lower tracks. Use MCP `add_media` to add media, including images, or
+MCP `add_media_sequence` (or control method `media.add_sequence`) to import a
+contiguous numbered PNG sequence to an existing project (`start_number` defaults to
+inferred pattern digits or `0` if present else `1`, `frame_rate` defaults to project
+rate; rejects numbering gaps and frame links; max `10,000` frames, `64 MiB` per PNG
+frame, `64 GiB` aggregate sequence asset (streamed to the asset cache and read per
+frame; `1 GiB` in memory when no cache is available, see [Memory model](#memory-model)),
+`8192x8192` max dimensions / `32 MP` per frame,
+and optional `source_script`/`source_hash` metadata `<= 4096` bytes).
+On Windows, frame links include symlinks and junctions. Reading a OneDrive
+placeholder can download the frame on demand.
 
 <!-- help:import-media -->
 ```text
@@ -339,9 +460,11 @@ animathio-cli plugins list --json
 ## `animations`
 
 List or apply animation presets from the loaded animation-preset plugins
-(`org.animathio.animations`). `apply` writes the preset as ordinary keyframes on one clip
-and saves the project as a `.amio` archive; in presets sit at the clip start, out presets
-at its end and emphasis presets in its middle (the whole clip by default).
+(`org.animathio.animations`). `apply` takes `--clip`, `--preset`, optional `--plugin`
+(defaults to `org.animathio.animations`), `--duration` (seconds or `Nticks`), repeatable
+`--option id=value` overrides, and `-o`/`--output`, writing the preset as ordinary
+keyframes on one clip into a `.amio` archive; in presets sit at the clip start, out presets
+at its end, and emphasis presets in its middle (the whole clip by default).
 
 <!-- help:animations -->
 ```text
@@ -704,9 +827,10 @@ placeholders (clip id plus optional label). The only accepted thumbnail filename
 `thumbnail.png`. This keeps project schema versioning independent of templates.
 The shared control library loads and saves these directories (save refuses to overwrite).
 Saving currently supports templates without thumbnails. All placeholder ids must exist
-and be unique. Text fills return one undoable batch, preserving timing, transforms,
-effects and animation. Media replacement, user library discovery, rendered thumbnails,
-launcher cards, File menu and MCP tools are deferred.
+and be unique. Text and media fills (`create_from_template`) return one undoable batch,
+preserving timing, transforms, effects, and animation; user library discovery, File > Save as
+template…, and MCP `list_templates` / `create_from_template` are all supported (only
+rendered template thumbnails on disk are deferred).
 
 ## `reframe`
 
@@ -894,10 +1018,12 @@ Options:
 
 ## `math-objects`
 
-The Math panel's typed object catalogue is also available headlessly. List prints
-all default definitions; add accepts field overrides in math units and puts the
-object on a free visual layer. The size field for text and LaTeX is a percentage
-of the short canvas edge. The same plugins validate and render the result.
+The Math panel's typed object catalogue is also available headlessly. `list` prints
+all default definitions; `add` takes `--kind`, repeatable `--field key=value` overrides in
+math units, optional `--color` (`#RRGGBB[AA]`), `--start` (default `0`), `--duration`
+(default `5`), `--write-on` (for LaTeX), and `-o`/`--output`, placing the object on a free
+visual layer. The `size` field for text and LaTeX is a percentage of the short canvas edge.
+The same plugins validate and render the result.
 
 <!-- help:math-objects -->
 ```text
@@ -993,6 +1119,3 @@ Options:
           Print help
 ```
 <!-- /help:scenes -->
-
-PNG outputs from render and render-seq also refuse to overwrite the input project,
-including aliases through symlinks and hard links.

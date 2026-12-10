@@ -46,7 +46,9 @@ it stays sharp at any size. Counters in glyphs such as θ render as holes. Inval
 message, disables Add and Apply, and never produces an error card.
 
 **Write on** replaces the reveal with a typewriter-style entrance from the animation plugin, over a duration
-you choose, in one undo step. The Effects tab also has a **Write on** action for an existing LaTeX clip.
+you choose, in one undo step. The switch also shows when you edit an existing LaTeX clip: it starts from the
+clip's current state, and switching it off removes the reveal keyframes — Apply keeps the change as one undo
+step. The Effects tab also has a **Write on** action for an existing LaTeX clip.
 Equations dissolve into each other; symbol-level morphing is not available yet.
 
 Inline colours are supported: `\color{red}{x}`, `\textcolor{blue}{y}` and scoped

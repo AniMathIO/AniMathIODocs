@@ -28,8 +28,8 @@ There are three ways to get 3D content, plus a companion tool for full renders:
 holds one object: `sphere`, `cube`, `torus`, `cylinder`, `cone`, `parametric` or none, plus optional
 3D axes with arrow tips and ticks — with opt-in tick number labels since 2.9.0 (`axis_labels`) —
 and up to 16 vectors drawn as arrows from the origin. Several
-objects can also share one clip's depth buffer through the `objects` list (new in the next
-release, below). Surfaces are lit and shaded (manim's default light position, two-sided, 2x2
+objects can also share one clip's depth buffer through the `objects` list (new in 2.6.0,
+below). Surfaces are lit and shaded (manim's default light position, two-sided, 2x2
 supersampling by default), and the colouring can alternate `color`/`color2` per grid cell like
 manim's checkerboard surfaces.
 
@@ -39,6 +39,11 @@ Coordinates follow manim's conventions: **z is up**, and the visible frame is 8 
 ambient camera rotation), plus `focal_distance` for the perspective. All number, colour and bool
 parameters are keyframeable in the inspector — so a keyframe on `zoom` or `vector_scale` animates,
 and `spin` orbits on its own.
+
+Each object can also rotate on its own axes (new in 2.11.0): `rotate_x`, `rotate_y` and `rotate_z`
+take degrees, and an object rotates about its own centre — X, then Y, then Z — before it is placed at
+its centre position. The axes and vectors keep the clip's unrotated frame, and lighting follows the
+rotated geometry. In single-object mode the inspector shows them as **Rotate X/Y/Z**.
 
 For `object = parametric` you write the surface as three expressions in `u`, `v` and `t` (seconds):
 
@@ -64,8 +69,9 @@ The full parameter table and the sandbox internals are in the
 
 The `objects` parameter holds a JSON list of objects instead of one. Each entry takes the
 per-object parameters (`object`, `size`, `height`, `tube_radius`, `center_x`, `center_y`,
-`center_z`, `color`, `color2`, `checkerboard`, `opacity`, `resolution`, `mesh`, and for
-`parametric` the three expressions and their ranges) with the same defaults as the flat
+`center_z`, `rotate_x`, `rotate_y`, `rotate_z`, `color`, `color2`, `checkerboard`, `opacity`,
+`resolution`, `mesh`, and for `parametric` the three expressions and their ranges) with the same
+defaults as the flat
 parameters, so an entry only restates what it changes. Numbers accept expressions of `t`
 (seconds), so `"center_z": "2 sin(t)"` moves without keyframes. A clip holds at most 16 objects
 and 64 KiB of `objects` JSON. The clip keeps its one camera, its axes and its vectors, and all

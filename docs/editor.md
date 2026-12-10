@@ -56,9 +56,12 @@ is off when `ANIMATHIO_AUDIO=none`.
 The selected clip shows a transform gizmo: drag inside to move (snapping to the canvas centre and edges),
 drag a corner or edge to scale (Shift keeps the aspect ratio), and drag the handle above the box to rotate
 (Shift snaps to 15 degrees). A drag previews without touching the history and lands as one undo step.
-Clicking the canvas selects the topmost clip under the pointer; Alt-click cycles through the stack. A pill
-under the canvas shows the live values in the inspector's units: percent for position and scale, degrees
-for rotation. An empty project's viewer offers **Add LaTeX…**, **Add text** and **Import media…** buttons
+Clicking the canvas selects the topmost clip under the pointer; Alt-click cycles through the stack. The
+selected clip's box shows its name in a small pill, its outline gained a dark understroke so it reads on
+light and dark content, and the clip under the pointer shows a faint outline before you click (hidden
+while playing or dragging). A pill under the canvas shows the live values in the inspector's units:
+percent for position and scale, degrees for rotation. An empty project's viewer offers **Add LaTeX…**,
+**Add text** and **Import media…** buttons
 so the first step is one click away.
 
 ![The empty-viewer quick actions: Add LaTeX…, Add text and Import media…](/img/v2/editor-quick-actions.webp)
@@ -70,7 +73,12 @@ timecode (click it to type one), edit and frame stepping, play, loop and the shu
 
 ## Inspector
 
-Sections are collapsible cards with a reset button each. Drag a field label to scrub a value (Shift for fine,
+Sections are collapsible cards with a reset button each. Selecting a clip leads with a **Quick edit**
+section: the few properties that clip kind changes most (text content, font size and colour for text;
+expression, colour and size for LaTeX; fill, stroke and size for shapes; fit for image and video; object,
+size, colour and camera angles for math-3d) plus position, scale, rotation and opacity for every visual
+clip, with the full parameter list below. The rows are the same controls, so edits, keyframe diamonds and
+undo behave identically. Drag a field label to scrub a value (Shift for fine,
 Ctrl for coarse) as one undo step. Every animatable property has a keyframe diamond with previous and next
 key arrows visible at rest; once a property is keyed, an edit at another playhead time adds a keyframe there.
 While the selected clip is animated, an **Auto-keying** bar under the inspector header names the animated
