@@ -19,16 +19,19 @@ menus (File, Edit, View, Playback, Tools, Clip, Help), the project name, an MCP 
 Five tabs share the Library panel:
 
 - **Media**: imported media as a grid or list, with search, kind filters, durations, resolutions, audio
-  waveforms and hover scrubbing of video posters. Click a card to add it at the playhead or drag it onto a
-  track; on a project without tracks, clicking or dropping media creates one. Ctrl+I imports without inserting.
+  waveforms and hover scrubbing of video posters. A click selects a card (accent highlight) and places
+  nothing; its + button, a double-click or Enter adds it at the playhead, or drag it onto a track. On a
+  project without tracks, inserting or dropping media creates one. Ctrl+I imports without inserting.
   The microphone button records audio straight into the library
   (see [Record audio](#record-audio)).
-- **Elements**: text, shapes, LaTeX, graphs and third-party clip sources. See [Math objects](./math-objects).
+- **Elements**: text, shapes, LaTeX, graphs and third-party clip sources. A click selects a card and reveals
+  its **Configure** button (typed fields and a live preview); + or a double-click adds the defaults at the
+  playhead. See [Math objects](./math-objects).
 - **Effects**: video and audio effects, transitions, animation presets and **Write on**.
 - **Plugins**: installed-plugin inventory, versions and load status. See [Community plugins](./community-plugins).
 - **Titles**: eight animated compositions (centered title, title and subtitle, lower third, caption bar,
-  chapter card, end card, kinetic word pop, math title). Double-click or a card's + button adds five seconds
-  at the playhead.
+  chapter card, end card, kinetic word pop, math title). A click selects a card; double-click or its + button
+  adds five seconds at the playhead.
 
 ![The media pool as a thumbnail grid](/img/v2/editor-media.webp)
 
@@ -76,8 +79,10 @@ timecode (click it to type one), edit and frame stepping, play, loop and the shu
 Sections are collapsible cards with a reset button each. Selecting a clip leads with a **Quick edit**
 section: the few properties that clip kind changes most (text content, font size and colour for text;
 expression, colour and size for LaTeX; fill, stroke and size for shapes; fit for image and video; object,
-size, colour and camera angles for math-3d) plus position, scale, rotation and opacity for every visual
-clip, with the full parameter list below. The rows are the same controls, so edits, keyframe diamonds and
+size, colour, the object's Rotate X/Y/Z and camera angles for math-3d) plus position, scale, rotation and
+opacity for every visual clip, with the full parameter list below. On a math-3d clip the transform row reads
+**Clip rotation**: it turns the whole rendered clip, while **Rotate X/Y/Z** spin the object itself and the
+camera angles orbit the scene. The rows are the same controls, so edits, keyframe diamonds and
 undo behave identically. Drag a field label to scrub a value (Shift for fine,
 Ctrl for coarse) as one undo step. Every animatable property has a keyframe diamond with previous and next
 key arrows visible at rest; once a property is keyed, an edit at another playhead time adds a keyframe there.
@@ -105,7 +110,12 @@ Tools follow Premiere Pro: Select (V), Blade (C), Ripple trim (B), Rate stretch 
 Rolling edit (N) and Hand (H). Ctrl+K adds an edit, Q and W ripple-trim to the playhead, J, K and L shuttle,
 and I and O set the in and out points. Trims, moves and keyframe drags show a live readout in the timeline
 header (duration and offset for trims and moves, the timecode for a dragged keyframe), and the selected clip's
-timeline keyframes draw on a lane line. Each drag is one undo step. The full table is on
+timeline keyframes draw on a lane line. A keyed clip also shows a small disclosure triangle beside its
+name: expanding it opens one thin row per animated property under the clip (Position X, Rotation, Opacity,
+a parameter, or an effect parameter such as "Blur: radius") with only that property's diamonds. Clicking,
+dragging and right-clicking a diamond there work like on the lane, for that property alone. The rows float
+over the tracks below; expansion is remembered per clip for the session and never saved into the project.
+Each drag is one undo step. The full table is on
 [Keyboard shortcuts](./keyboard-shortcuts).
 
 ![The timeline with tools, tracks and clips](/img/v2/editor-timeline.webp)
