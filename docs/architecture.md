@@ -27,14 +27,15 @@ the render/audio/export data flow. The authority for these rules is
 | `assist` | Optional prose-to-LaTeX authoring for the Math dialog: one OpenAI-compatible `chat/completions` client (`ureq` + rustls; covers OpenAI, Gemini's compatible endpoint and local Ollama or llama.cpp), non-secret `AssistSettings` (base URL and model, no key field), a strict LaTeX-only prompt, reply cleaning (code fences, math delimiters, reasoning blocks, prose rejection) and a `CancelToken` that closes the connection of a request in flight. The API key is supplied by the editor from the OS keyring and never serialised or put in an error. An integration crate: no `core` dependency, no provider-specific behaviour in the editor core, not a plugin (the sandbox has no network). |
 | `control` | Local JSON-RPC 2.0 control protocol over a user-only socket/named pipe: methods (including `export`), token auth, headless handler and client. |
 | `plugin-api` | The WIT world (`crates/plugin-api/wit/plugin.wit`), the `plugin.toml` manifest format, `.amplugin` package (zip of `plugin.toml` + `plugin.wasm`), the inspector schema, guest SDK and first-party clip authoring helpers (`sources`). |
-| `plugin-host` | wasmtime Component Model runtime: loading/compiling plugins, the sandbox (fuel, epoch, memory, output caps), host imports (shape-text, svg-to-paths, typeset-math, typeset-math-colored, limits, log, and `read-sibling` for importers), ABI 1.2.0 (1.0.0 and 1.1.0 components load unchanged; the opt-in `colored-source-plugin` world adds per-path math colours) plus an explicit 0.2.x adapter, plugin scene resolution, pixel-effect plugins (`PluginHost::effects`, `effect_processor`: instance-pre cached components, a fresh fuel/memory/epoch-limited store per call, frame-size caps), animation presets (`PluginHost::animation_presets`, `animation_preset_command`) and importers (`PluginHost::importers`, `PluginHost::import`), and the community plugin trust model (`CommunityStore`: per-user plugin folder, global switch + per-plugin enabled set in `community-plugins.json`, verified install/uninstall, and `PluginHost::sync_community_plugins` / `unload_plugin` for hot load and unload). |
+| `plugin-host` | wasmtime Component Model runtime: loading/compiling plugins, the sandbox (fuel, epoch, memory, output caps), host imports (shape-text, svg-to-paths, typeset-math, typeset-math-colored, limits, log, and `read-sibling` for importers), ABI 1.2.0 (1.0.0 and 1.1.0 components load unchanged; the opt-in `colored-source-plugin` world adds per-path math colours) plus an explicit 0.2.x adapter, plugin scene resolution, pixel-effect plugins (`PluginHost::effects`, `effect_processor`: instance-pre cached components, a fresh fuel/memory/epoch-limited store per call, frame-size caps), animation presets (`PluginHost::animation_presets`, `animation_preset_command`), importers (`PluginHost::importers`, `PluginHost::import`), ABI 1.4 raster-source plugins (`PluginHost::render_raster_clip`: a canvas-scaled sandbox per call and a byte-bounded frame cache), the ABI 1.5 opt-in `read-asset` import for raster sources that declare the `asset-read` capability (only assets their `asset-ref` parameters name, from `PluginHost::set_assets`, with per-asset, per-call byte and read caps), and the community plugin trust model (`CommunityStore`: per-user plugin folder, global switch + per-plugin enabled set in `community-plugins.json`, verified install/uninstall, and `PluginHost::sync_community_plugins` / `unload_plugin` for hot load and unload). |
 | `text-layout` | The one text layout (embedded DejaVu Sans via parley: wrapping to the canvas width, line alignment, block centring on the canvas). `render` shapes every normalized `text-run` through it and the plugin host's ABI 1.3 `text-layout` import runs the same calls, so a plugin that redraws glyph clusters puts them where the renderer would. |
 | `typeset` | Host-side math typesetting: Typst as a library plus MiTeX for LaTeX→Typst conversion, turned into vector path outlines plus a tight bbox. |
 | `import-v1` | One-way importer for v1 `.animathio` projects (deflated JSON + base64 media). Still native (see "Importers" below). |
-| `import-manim` | One-way importer for Manim Community scene scripts (`.py`), parsed with a small pure-Rust Python parser (`pyparse`) whose node vocabulary follows tree-sitter-python. The app runs it only inside the `org.animathio.import-manim` importer plugin. |
+| `import-manim` | One-way importer for Manim Community scene scripts (`.py`), parsed with a small pure-Rust Python parser (`pyparse`) whose node vocabulary follows tree-sitter-python. Maps the `ThreeDScene` 3D subset (`ThreeDAxes`, `Sphere`, `Cube`, `Torus`, `Cylinder`, `Cone`, `Prism`, `Dot3D`, `Line3D`, `Arrow3D`, `Surface`, camera orientation) onto `math-3d` clips. The app runs it only inside the `org.animathio.import-manim` importer plugin. |
 | `apps/animathio-cli` | Headless validation, PNG rendering, MP4 export, importers and the MCP sidecar. |
+| `apps/animathio-bridge` | Companion MCP server (not packaged) that runs Blender and manim outside the editor and imports their frames over the control protocol; see [render bridge](https://github.com/AniMathIO/AniMathIO/blob/main/docs/bridge.md). |
 | `apps/animathio` | The GPUI desktop editor: a thin view over the command-only core, plus an export worker and dialog. |
-| `plugins/*` | Standalone first-party WebAssembly plugins: `shapes`, `text`, `latex`, `graph`, `effects-basic`, `audio-basic`, `animations` (animation presets), `import-manim` (Manim importer), `trap` (sandbox fixture), and `examples/hello`. |
+| `plugins/*` | Standalone first-party WebAssembly plugins: `shapes`, `text`, `latex`, `graph`, `effects-basic`, `audio-basic`, `animations` (animation presets), `import-manim` (Manim importer), `math-3d` (ABI 1.4 raster-source 3D scenes: surfaces, axes, vectors, orbit camera), `trap` (sandbox fixture), and the authoring examples `examples/hello`, `examples/orbit-sphere` (an ABI 1.4 raster-source plugin: a lit 3D sphere with an orbit camera), `examples/gltf-viewer` (an ABI 1.5 raster source that reads a glTF model asset) and `examples/import-gltf` (an importer that packs a `.gltf` and its files into one `.glb` viewer clip). |
 
 Video clips decode through `render::FrameSource` via the `media` crate's
 `MediaPool`, so real video frames appear in preview, the CLI and headless
@@ -104,16 +105,16 @@ The test modules are grouped by feature and share the `Ui` harness and project f
 `apps/animathio/src/style/` holds the UI design tokens (`tokens.rs`: colour, radius, row
 height, type roles, alpha steps, dialog widths) and the shared components (`components.rs`:
 buttons, panel header, segmented control, tool panel, form rows, empty state, chips), as
-specified in [design.md](https://github.com/AniMathIO/AniMathIO/blob/v2.3.0/docs/design.md). The `style_guard` test fails a source file that gains
+specified in [design.md](https://github.com/AniMathIO/AniMathIO/blob/main/docs/design.md). The `style_guard` test fails a source file that gains
 ad-hoc colour or size literals beyond its recorded baseline.
 
 
 `apps/animathio/src/editor.rs` owns view state and composes implementation modules
 under `editor/`: `menus`, `workspace`, `viewer`, `transport`, `timeline_view`,
-`fields`, `audio_effects` (inspector audio-effect cards), `animations` (the inspector
+`fields`, `quick_edit` (the Inspector's leading Quick edit section on selection), `audio_effects` (inspector audio-effect cards), `animations` (the inspector
 Animations section and the Effects-tab preset library), `video_effects` (inspector video-effect cards), `inspector_view`, `inspector_units` (how the inspector shows numbers and colors: one hex format, degrees, font size as a percentage of the short edge, framed swatches), `media_pool`, `recording` (the Media tab's "Record audio" card), `math` (Elements cards, typed object dialog and inspector), `tool_panel` (the pieces the floating tool panels share: body, sections, status lines, the segmented choice, slider rows and check rows around `style::ToolPanel`), `titles` (Titles tab), `dialogs`, `export_panel`
 (export queue popover), `start_screen`, `templates`, `clip_ops`, `commands`, `project_io`,
-`control_bridge`, `playback_glue`, `timeline_thumbnails`, `actions` and `update_check`
+`control_bridge`, `playback_glue`, `preview_cache`, `timeline_thumbnails`, `actions` and `update_check`
 (at most one GitHub releases lookup per 24 h, a dismissable newer-release notice,
 opt-out in Preferences or with `ANIMATHIO_NO_UPDATE_CHECK=1`, silent on failure) and
 `community_plugins` (Installed/Browse UI, injected bounded registry transport in
@@ -126,7 +127,29 @@ Shared drawing/resource helpers live in
 number scrubbing and the viewer's transform gizmo all preview through it, so one
 gesture is one history entry). The gizmo maths in `viewer` shares the renderer's
 canvas mapping and builds its edit with `inspector::transform_edit_commands`, which
-merges plain properties into one `SetTransform` and keyframes animated ones. `editing.rs` holds pure
+merges plain properties into one `SetTransform` and keyframes animated ones. The viewer
+runs plugin ink queries for gizmos and picking on one worker thread under the normal fuel
+and epoch limits. While paused, each viewer action waits up to 50 ms for them in total
+and uses the full clip rectangle if the query is still running. During playback the
+viewer polls a selected clip's thumbnail without waiting and holds the resulting bounds
+for that clip as the playhead advances. After a timeout, the worker continues and the
+editor's 25 ms pump collects the result, caches it and redraws. Paused queries look up
+thumbnails by evaluated clip, canvas size and loaded plugin set. A project change
+discards in-flight results. A trap or host error is cached as the full-rectangle
+fallback for those inputs. Once an action has spent its budget on a running job, later
+actions do not wait on that job again. A worker still running after three times the
+longest time the sandbox lets one source render run (`SandboxLimits::source_render_backstop`,
+36 s with the default limits; at least 10 s), which only a host bug causes, is abandoned:
+its slot frees and its inputs are cached as the fallback. `plugin_retry` sets how long a
+cached failure stands. A failure caused by the input (`HostError::is_temporary` is false,
+such as invalid LaTeX) stays cached until the input changes. A temporary one (a trap or
+backstop, a missing or reloading plugin, an engine or IO error, a typesetter timeout, a
+wedged or dead worker) is retried after 2 s, then after twice as long each time it fails
+again, up to 60 s; a success ends the backoff. The inspector's strict typeset check of formula and graph clips
+(`typeset_checks`)
+works the same way on its own worker: drawing waits up to 50 ms, and a slower check keeps
+the clip's previous answer until the pump collects the new one. Control `render.frame`
+renders on a headless worker. Preview and export keep their render budgets. `editing.rs` holds pure
 shuttle, in/out, blade and ripple command planning. In/out points and tool mode stay
 in view state. Ripple trim uses one `Command::Batch` on the source track;
 Shift+Delete uses `RippleDelete`. The ruler and export range share half-open bounds.
@@ -380,8 +403,24 @@ flowchart LR
 ```
 
 - **Load.** `format::read_amio`/`read_json` produce a `Bundle` (validated `Project`
-  plus content-addressed asset bytes keyed by BLAKE3). The CLI moves asset bytes
-  into `RenderCtx::ResourcePool`; the editor additionally feeds `audio::AudioPool`.
+  plus content-addressed asset bytes keyed by BLAKE3). Encoded bytes are a
+  `core::AssetMap` of `core::AssetBytes`: either one shared `Arc<[u8]>` in memory or a
+  `core::AssetSource` read on demand. `read_amio` reads each entry straight into its
+  `Arc`, and the project, the editor, `RenderCtx::from_assets` (preview and render),
+  `export::Exporter::new` and the control server clone the handle, never the bytes.
+  `format::read_amio_cached` and `read_asset` stream PNG sequences (`AMSEQ001`) into a
+  `format::AssetCache` instead: a directory of verified files named by their BLAKE3 hash,
+  written through a temporary file and an atomic no-clobber rename, pruned after
+  `ASSET_CACHE_MAX_AGE` (30 days) unused. A warm archive open verifies the cached
+  sequence and skips its archive payload. A miss or invalid cache entry uses the
+  archive payload, and the editor shows verification progress for the current
+  sequence in the status bar. `media::sequence` reads each frame's byte range
+  from the cache file (positional reads, bounds-checked against the frame table) and
+  decodes it with the import limits, so a sequence costs only its index plus decoded
+  frame caches; the archive it came from may then be replaced or deleted. Saving streams
+  each asset with `AssetBytes::write_to`, re-hashing disk-backed ones so a cache entry
+  changed on disk fails the save instead of being written into the project. See the [memory model](./cli#memory-model).
+  The editor additionally feeds `audio::AudioPool`.
 - **Edit.** Every mutation is a `Command::apply`. `Project` stays plain data;
   nothing evaluated is cached inside it.
 - **Evaluate.** `core::evaluate(&Project, Time)` selects the active clips
@@ -389,7 +428,9 @@ flowchart LR
   `Scene` of `SceneClip`s — transforms and typed params resolved at that instant,
   independently of seek order.
 - **Resolve plugins.** The plugin host replaces `ClipKind::Plugin` clips with
-  `ClipKind::Vector` scenes by running the sandboxed component; missing/trapped
+  `ClipKind::Vector` scenes by running the sandboxed component, or, for ABI 1.4
+  raster-source plugins, with transient `ClipKind::Raster` RGBA8 frames that both
+  renderers draw like images (projects never store them); missing/trapped
   plugins become `ClipKind::Error` without crashing the host. The headless CLI
   renders unresolved plugin clips as placeholders.
 - **Render.** `render::render(&Scene, &mut RenderCtx, size)` rasterizes back-to-front
@@ -878,7 +919,7 @@ with the gizmo following the fitted bounds (`editor-media-fit.png`):
 
 ![Fit, Fill, Stretch and 1:1 on a 16:9 clip in a 9:16 project](/img/v2/media-fit-modes.webp)
 
-![Inspector Fit control and transform gizmo on a vertical clip](/img/v2/editor-media-fit.webp)
+![Inspector Fit control and gizmo on a filled clip](/img/v2/editor-media-fit.webp)
 
 Schema 6 migrates earlier media clips to stretch to preserve their appearance.
 Schema-5 template `media_fit` parameters are promoted to `Clip::fit` and removed;
@@ -1115,5 +1156,5 @@ parameters have keyframe controls, and parameter drags update playback live (thr
 device callback). Video effects in the inspector have a bypass switch like audio effects.
 
 Pixel effects accept project-sized frames up to 32 Mpx, with a 200 ms preview backstop and
-the existing export budget. The host bounds guest metadata to 64 effects, 32 parameters
+the existing export budget. The host bounds guest metadata to 64 effects, 64 parameters
 and 256-byte display strings.

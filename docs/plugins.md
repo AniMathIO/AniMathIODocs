@@ -90,7 +90,7 @@ hello package, so no network is needed.
 
 | Installed (SHA-256 verified) | Browse (live registry) |
 | --- | --- |
-| ![Installed plugins](https://github.com/AniMathIO/AniMathIO/blob/v2.3.0/docs/screenshots/community-installed.png) | ![Community registry](https://github.com/AniMathIO/AniMathIO/blob/v2.3.0/docs/screenshots/community-browse.png) |
+| ![Installed plugins](https://github.com/AniMathIO/AniMathIO/blob/main/docs/screenshots/community-installed.png) | ![Community registry](https://github.com/AniMathIO/AniMathIO/blob/main/docs/screenshots/community-browse.png) |
 
 ### Folders
 
@@ -124,15 +124,16 @@ handler) load the enabled community plugins like any other plugin.
 
 ### In the editor: no restart
 
-The editor applies the switch live. Turning "Community plugins" on or off in Library → Plugins
-(saving Preferences also re-reads the settings, so changes made with the CLI while the editor
-runs are picked up) loads or unloads plugins in place: `PluginHost::sync_community_plugins`
-registers newly enabled plugins and drops disabled ones (clip sources, effects, audio
-effects, animation presets and importers), the inspector's plugin list refreshes and the
-preview re-renders. Clips of an unloaded or missing plugin render as the usual
-missing-plugin placeholder (and fail an export) until the plugin is enabled again.
-Audio effects of an unloaded plugin are skipped with a warning during playback and fail an
-export.
+Installing, updating, enabling, disabling or removing a plugin in Library → Plugins takes
+effect in the running editor, as does turning "Community plugins" on or off. Saving
+Preferences also picks up changes made with the CLI. `PluginHost::sync_community_plugins`
+updates the inspector and control plugin lists, and the timeline preview re-renders with
+the updated clip sources and effects. Math previews pick up the settings on their next
+render. Playback starts a fresh mixer cache when the loaded plugins change.
+
+Clips of an unloaded or missing plugin show a placeholder in the preview and fail an export.
+Playback skips unloaded audio effects with a warning, and export fails if they are still in
+use.
 `plugins.list` / `list_plugins` (see `docs/mcp.md`) report what is installed and loaded;
 installing and enabling are deliberately not part of the control protocol.
 
@@ -141,7 +142,7 @@ installing and enabling are deliberately not part of the control protocol.
 The contract is `crates/plugin-api/wit/plugin.wit`:
 
 ```wit
-package animathio:plugin@1.3.0;
+package animathio:plugin@1.5.0;
 
 interface types { /* shared vector + schema types, see below */ }
 
@@ -195,6 +196,21 @@ world importer-plugin {
     export describe: func() -> manifest;
     export importer;
 }
+
+// API 1.4: clip sources that render RGBA8 pixels (see "Raster-source plugins" below).
+world raster-source-plugin {
+    import host;
+    use types.{manifest};
+    export describe: func() -> manifest;
+    export raster-source;
+}
+
+// API 1.5: raster sources that read the project assets their parameters name
+// (see "Reading project assets" below).
+world asset-raster-source-plugin {
+    include raster-source-plugin;
+    import asset-read;
+}
 ```
 
 ABI 1.2 adds an opt-in source world:
@@ -222,7 +238,11 @@ curve hooks, without making them part of the frozen 1.0 contract.
 
 ### API versions and compatibility policy
 
-The current contract is `animathio:plugin@1.3.0`. ABI 1.3 adds the separate
+The current contract is `animathio:plugin@1.5.0`. ABI 1.5 adds the `asset-read` interface
+and the opt-in `asset-raster-source-plugin` world (raster sources that read project assets).
+ABI 1.4 added the separate
+`raster-source` interface and `raster-source-plugin` world (clip sources that return pixels).
+ABI 1.3 added the
 `text-layout` interface and opt-in `text-layout-source-plugin` world. ABI 1.2 added the
 `math-colors` interface and opt-in `colored-source-plugin` world; all 1.0/1.1/1.2
 records, functions and existing worlds retain their layouts and behavior.
@@ -231,22 +251,24 @@ worlds (`animation-preset-plugin`, `importer-plugin`) and one new interface that
 the importer world imports (`import-files`). 1.1 changes no existing record, enum,
 variant, function or world, so every 1.0 component loads and runs unchanged (the
 checked-in frozen `hello-1.0.0` fixture and the 0.2.x fixtures are tested against this
-host, as are frozen 1.1 (`animations-1.0.0`) and 1.2 (`latex-1.3.0`) components built from the
-revisions before ABI 1.1 and 1.3; see `crates/plugin-host/tests/fixtures/README.md`). ABI semver is independent of the
+host, as are frozen 1.1 (`animations-1.0.0`), 1.2 (`latex-1.3.0`), 1.3 (`glyphs-1.0.0`) and
+1.4 (`orbit-sphere-1.0.0`) components built from the revisions before ABI 1.1, 1.3, 1.4 and 1.5; see `crates/plugin-host/tests/fixtures/README.md`). ABI semver is independent of the
 application's version and each plugin's own version. The Rust SDK crate keeps
 its workspace version; `API_VERSION` identifies the component ABI. Its
 host-side kind and error enums are non-exhaustive so SDK callers handle future
 host classifications/errors with a fallback. Package `api_version` is
 an exact stable semantic version naming the **minimum host ABI required**, not a
-Cargo-style range. This host supports `1.0.0`, `1.1.0`, `1.2.0` and `1.3.0` and explicitly adapts legacy
+Cargo-style range. This host supports `1.0.0` through `1.5.0` and explicitly adapts legacy
 `0.2.0`, `0.2.1`, `0.2.2`. It rejects malformed versions, prereleases, build
 metadata, unknown majors and requirements newer than its implemented ABI before
 compiling the component. Merely changing `plugin.toml` cannot upgrade a component.
 A 1.x component imports and exports interfaces at the minor its WIT came from; the
-host's linker satisfies `@1.0.0`/`@1.1.0`/`@1.2.0` imports with its `@1.3.0` definitions (Wasmtime
+host's linker satisfies `@1.0.0` through `@1.4.0` imports with its `@1.5.0` definitions (Wasmtime
 semver matching) and looks up exports at every implemented 1.x minor, newest first.
-The `animation-preset` and `importer` kinds require `api_version = "1.1.0"` and, like
-`effect`/`audio-effect`, must be a package's only kind.
+The `animation-preset` and `importer` kinds require `api_version = "1.1.0"`, the
+`raster-source` kind requires `"1.4.0"`, and, like `effect`/`audio-effect`, each must be a
+package's only kind. The `asset-read` capability requires `"1.5.0"` and the `raster-source`
+kind.
 The host checks the selected world's canonical types and versioned exports;
 for 1.x packages, known execution kinds, the plugin version and the parameter
 schema returned by `describe` must also agree with the package and be well formed;
@@ -276,7 +298,8 @@ them, only to the typed export checks.
   1.0 hello fixture also guards this contract against future accidental breaks.
 
 WIT `plugin-kind` is now a **string**, with execution IDs `clip-source`,
-`effect`, `audio-effect` and, since 1.1, `animation-preset` and `importer`. The old
+`effect`, `audio-effect`, since 1.1 `animation-preset` and `importer`, and since 1.4
+`raster-source`. The old
 `animation` package kind is accepted only for 0.2.x; it never had an execution world
 (1.1 adds `animation-preset`, which generates ordinary keyframes instead). Adding a string value
 does not change canonical types.
@@ -291,8 +314,8 @@ The importer world's exchange format is a **versioned command document**
 Version 1 is tied to this host's command serialization; a host that changes it must
 accept or reject versions explicitly. The v1 importer is still a native crate behind
 the control API (its embedded media can inflate to 2 GiB, beyond a wasm32 importer
-sandbox); the Manim importer runs as the `org.animathio.import-manim` plugin. Raster
-generators need a separate future world; the source world returns vector scenes only.
+sandbox); the Manim importer runs as the `org.animathio.import-manim` plugin. The source
+world returns vector scenes only; raster generators use the 1.4 `raster-source-plugin` world.
 
 ### Upgrading a 0.2 component
 
@@ -307,7 +330,9 @@ To rebuild a legacy component against the current ABI:
    string code, a fallback message and empty metadata when no details are needed.
 3. Return string kind IDs from `describe`, including the real `audio-effect` kind,
    and initialize its `metadata` field (an empty list is fine).
-4. Set package `api_version = "1.3.0"` (or `"1.0.0"`/`"1.1.0"`/`"1.2.0"` for binaries built against
+4. Set package `api_version` to the ABI of the newest world the component uses (`"1.2.0"` for a
+   plain source plugin, `"1.3.0"`/`"1.4.0"` for the text-layout and raster-source worlds, or
+   `"1.0.0"`/`"1.1.0"` for binaries built against
    those frozen WIT contracts); keep the plugin's own version consistent
    between package and `describe`. Preserve existing parameter IDs, units and
    enum values when retaining compatibility with saved projects.
@@ -325,6 +350,7 @@ To rebuild a legacy component against the current ABI:
 | `log` | `(message)` | Host logging for diagnostics. |
 | `limits` | `() -> list<tuple<string, u64>>` | Configured sandbox policy and tick frequency; unique keys, unknown keys ignored. |
 | `read-sibling` | `(relative-path) -> result<list<u8>, diagnostic>` | Importer world only (`import-files` interface): bounded read of a file below the directory the caller granted for this import. |
+| `read-asset` | `(id) -> result<list<u8>, diagnostic>` | ABI 1.5, `asset-read` interface in `asset-raster-source-plugin` only, with `capabilities = ["asset-read"]`: bounded read of a project asset that an `asset-ref` parameter of the current call names. See [Reading project assets](#reading-project-assets). |
 
 `typeset-result` is `{ paths: list<path>, bbox: bbox }`; each path contains a complete glyph or shape, including counter contours. Stroked math rules are returned as filled outlines. LaTeX rendering embeds the MiTeX 0.2.4 standard helpers offline, with STIX Two Math for both equations and upright text; cases insert a quad between columns. The original import retains its geometry-only result. The ABI 1.2
 `colored-source-plugin` world includes the unchanged `source-plugin` world plus
@@ -468,10 +494,14 @@ underscores and hyphens as uppercase percent-encoded UTF-8 bytes, including dots
 so arbitrary enum values cannot create ambiguous key paths.
 
 The host bounds what `describe` returns after validating it: at most 8 kinds, 64
-metadata entries (keys up to 128 bytes, values up to 256), 32 parameters, 64 enum
+metadata entries (keys up to 128 bytes, values up to 256), 64 parameters, 64 enum
 options per parameter and 256 bytes for names, labels, options and defaults;
 longer text is truncated at a UTF-8 boundary and extra entries are dropped. A
-plugin that needs more should split into several plugins.
+plugin that needs more should split into several plugins. Hosts older than the
+release that raised the parameter bound still cap a schema at 32 parameters, so a
+project that uses the math-3d 1.1.0 schema opened in an older AniMathIO loses its
+last parameter (`quality`) in the inspector, and the older bundled math-3d 1.0.0
+plugin ignores `objects` (the clip renders the flat single object).
 
 ### Keyframes
 
@@ -512,7 +542,9 @@ capabilities = []              # requested host grants; empty = sandbox only
 ```
 
 `api_version`, `id`, `name`, `version` and `kinds` are required; `description` and
-`capabilities` are optional. The `id` must be unique within a host.
+`capabilities` are optional. The only capability that grants anything is `"asset-read"`
+(API 1.5, raster sources only; see [Reading project assets](#reading-project-assets)).
+Other strings are advisory. The `id` must be unique within a host.
 
 ## Effect plugins
 
@@ -773,6 +805,245 @@ First-party `org.animathio.import-manim` (format id `manim`, extension `py`, opt
 `scene`) runs the `import-manim` crate, the same code the native tests exercise, so
 the plugin path produces the same project as the crate.
 
+## Raster-source plugins
+
+A raster-source plugin (API 1.4) declares `kinds = ["raster-source"]` with
+`api_version = "1.4.0"` and implements the `raster-source-plugin` world. It is a clip
+source like `source-plugin` (same `describe` manifest and parameter schema, so its number
+parameters get inspector sliders and timeline keyframes), but it returns pixels:
+
+```wit
+interface raster-source {
+    use types.{size, param-map, diagnostic};
+    record raster-frame { width: u32, height: u32, pixels: list<u8> }
+    render-frame: func(params: param-map, time-ticks: s64, size: size)
+        -> result<raster-frame, diagnostic>;
+}
+```
+
+- `pixels` is row-major, tightly packed, straight-alpha sRGB RGBA8, exactly
+  `width * height * 4` bytes. The frame may be smaller than `size` (never more pixels) and is
+  placed with the clip's fit like an image. Raster-source clips created through control
+  or MCP default to contain, which preserves the frame's aspect ratio. Render at `size`
+  to fill the default clip box.
+- The call must be a pure function of its arguments. The host caches frames by component
+  hash, parameters, time and size (up to 64 frames and 64 MiB of pixels per host) and runs every miss in a
+  fresh store with the pixel-scaled budget under [Sandbox limits](#sandbox-limits).
+- `PluginHost::resolve` turns such a clip into a transient `ClipKind::Raster` frame that
+  both renderers draw like an image clip, so CPU preview, GPU preview and export show the
+  same pixels. Projects never store the frame: the clip stays `ClipKind::Plugin` with its
+  parameters in `Clip::params`, and project validation rejects a `Raster` clip.
+- Use it for what vector scenes cannot express: shaded meshes, z-buffered triangles,
+  ray-marched SDFs, textured 3D plots. Projected wireframes and flat-shaded polygons still
+  work as ordinary `source-plugin` paths. Plugins get no GPU access.
+
+`plugins/examples/orbit-sphere` is a complete example: a lit sphere with a latitude/longitude
+grid and a keyframeable orbit camera (`yaw`, `pitch`, `spin` in degrees per second), rendered
+per pixel in the sandbox. The plugin-host, render and export tests use it.
+
+### Reading project assets
+
+A raster source built with ABI 1.5 may read the project assets its parameters point at. It
+declares `api_version = "1.5.0"`, `kinds = ["raster-source"]` and
+`capabilities = ["asset-read"]`, and implements `asset-raster-source-plugin`, which adds one
+import:
+
+```wit
+interface asset-read {
+    use types.{diagnostic};
+    read-asset: func(id: string) -> result<list<u8>, diagnostic>;
+}
+```
+
+- **Opt-in.** The host refuses to load any component that imports `asset-read` without
+  declaring the capability. The manifest check also rejects the capability on any other
+  kind or below 1.5.0.
+- **Scoped to the clip.** During `render-frame`, `read-asset` returns only assets that an
+  `asset-ref` parameter of that same call names (`id` is the 64-digit lower-case BLAKE3
+  hash in the parameter value), and only if the project holds them. Any other id fails
+  with `invalid-input`. Outside `render-frame` every read fails.
+- **Bounded.** One read returns at most 64 MiB (`max_asset_read_bytes`). One call may make
+  16 reads (`max_asset_reads`, failed reads included) returning 128 MiB in total
+  (`max_asset_read_total_bytes`). Past a cap the read fails with `limit-exceeded`; a
+  disk-backed asset that cannot be read fails with `service-failed`.
+- **Budgeted.** Every byte returned adds 1,024 fuel (`asset_read_fuel_per_byte`) and two
+  bytes of memory headroom (up to `raster_memory_bytes`) to the running call, so parsing
+  a large model is not limited by a small canvas.
+- Asset ids are content hashes, so the frame cache stays keyed on the parameters. It also
+  records which named assets were present, so a frame drawn while an asset was missing is
+  not reused after the asset arrives. Callers pass the project's assets with
+  `PluginHost::set_assets`; `animathio-cli`, the control server and the editor's preview and
+  export workers do.
+
+Two examples use it. Neither is shipped as a bundle:
+
+- `plugins/examples/gltf-viewer` (`com.example.gltf-viewer`, ABI 1.5) draws a glTF 2.0 model
+  (`.glb`, or `.gltf` with embedded `data:` buffers) from its `model` asset parameter. It uses
+  a depth-buffered, flat-shaded software rasterizer with 2x2 supersampling (`antialias`), so
+  its frames are deterministic. Parameters: `yaw`, `pitch`, `spin` (degrees per second) for
+  the orbit camera, `zoom` (0.25 to 2.5), `color` (fallback for primitives without a material)
+  and `antialias`. Each primitive is drawn in its material's `baseColorFactor` with two-sided
+  Lambert lighting. Textures, vertex colours, skins, morph targets, animations, sparse
+  accessors and non-triangle primitives are skipped. A model may have up to 1,000,000
+  triangles. The model is parsed again on every frame that is not cached.
+- `plugins/examples/import-gltf` (`com.example.import-gltf`, ABI 1.1 importer, format `gltf`,
+  extensions `glb` and `gltf`, options `duration` in seconds and `spin`) packs a `.gltf`, its
+  external buffers and its images (read with `read-sibling`) into one self-contained `.glb`.
+  It registers that file as a `model/gltf-binary` asset and adds one `gltf-viewer` clip that
+  uses it. A `.glb` without external references is kept byte for byte. The import is checked
+  with the viewer's own loader, so its warnings list what the viewer will skip.
+
+## First-party 3D: `plugins/math-3d`
+
+`org.animathio.math-3d` (1.3.0, `api_version = "1.4.0"`) is the shipped raster-source plugin for
+3D math scenes: one or several solids or parametric surfaces sharing one depth buffer, 3D axes
+and vectors from the origin, seen through a keyframeable orbit camera. It rasterizes z-buffered
+triangles in the sandbox (Gouraud lighting with manim's default light position, two-sided
+surfaces, 2x2 supersampling by default), so CPU preview, GPU preview and export get the same
+pixels and frames are a pure function of the parameters and time. Coordinates are world units in
+manim's conventions: z is up and the frame is 8 units tall at `zoom = 1` (like manim's
+`frame_height`), so a manim scene maps onto the parameters without unit conversion.
+
+| Parameter | Type (default) | Meaning |
+| --- | --- | --- |
+| `phi` | number, deg (70) | Camera polar angle from +z, as in manim's `set_camera_orientation(phi=...)`. 0 looks straight down. |
+| `theta` | number, deg (-60) | Camera azimuth around z. manim's 2D-looking default is `phi = 0`, `theta = -90`. |
+| `spin` | number, deg/s (0) | Adds `spin * t` to `theta`: manim's `begin_ambient_camera_rotation(rate=...)` with the rate converted from rad/s. |
+| `zoom` | number (1) | Magnification; the visible frame height is `8 / zoom` units. |
+| `focal_distance` | number (20) | Camera distance for the perspective projection (manim's default is 20). |
+| `object` | enum (`sphere`) | `none`, `sphere`, `cube`, `torus`, `cylinder`, `cone` or `parametric`. |
+| `size` | number (1) | Sphere radius, cube side length, torus major radius, cylinder/cone base radius. |
+| `height` | number (2) | Cylinder and cone height, centred on `center_z`. |
+| `tube_radius` | number (0.35) | Torus minor radius. |
+| `center_x`, `center_y`, `center_z` | number (0) | Object centre. Axes and vectors stay at the origin. |
+| `color`, `color2` | color (manim BLUE_D / BLUE_E) | Fill colours; with `checkerboard` they alternate per grid cell (per face on a cube). |
+| `checkerboard` | bool (true) | Alternate `color` and `color2`, like manim's `Surface` checkerboard. |
+| `opacity` | number 0..1 (1) | Fill opacity. |
+| `resolution` | number 2..96 (24) | Grid cells per parameter direction (twice that around spheres, tori, cylinders and cones). |
+| `mesh` | bool (true) | Faint light-grey cell borders, like manim's surface strokes. |
+| `objects` | string (empty) | A JSON list of objects that renders into one shared depth buffer, replacing every parameter above this row except the camera, axes and vectors; empty keeps them. See below. |
+| `x_expr`, `y_expr`, `z_expr` | string (`u`, `v`, `0.5 sin(u) cos(v)`) | Parametric surface for `object = parametric`, in `u`, `v` and `t` (seconds). |
+| `u_range`, `v_range` | string (`-3, 3`) | Parameter ranges `min, max`. |
+| `axes` | bool (true) | Draw 3D axes with arrow tips and unit ticks. |
+| `x_range`, `y_range`, `z_range` | string (`-4, 4, 1`; z `-3, 3, 1`) | Axis extent and tick step, `min, max[, step]`, as in manim's `ThreeDAxes(x_range=[...])`. |
+| `axis_color` | color (white) | Axis and tick label colour. |
+| `axis_labels` | bool (false) | Draw camera-facing tick number labels along the axes (off by default so existing scenes render unchanged; requires `axes`). |
+| `vectors` | string (empty) | `x, y, z [#rrggbb]` items separated by `;`, drawn as arrows from the origin; at most 16. |
+| `vector_color` | color (manim YELLOW) | Colour of vectors without their own `#rrggbb`. |
+| `vector_scale` | number 0..1 (1) | Scales every vector, so keyframing it 0 to 1 grows the arrows. |
+| `quality` | enum (`standard`) | `draft` (no supersampling), `standard` (2x2) or `high` (3x3 up to 1 Mpx, else 2x2). |
+| `rotate_x`, `rotate_y`, `rotate_z` | number, deg (0) | Per-object rotation about its own centre, applied X then Y then Z before translating to `center_x/y/z` (appended after `quality` in the schema; axes and vectors do not rotate). |
+
+All number, colour and bool parameters are keyframeable. Expressions accept `+ - * / ^`,
+parentheses, implicit multiplication (`2u`, `0.5 sin(u)`), the constants `pi` and `e` and the
+functions `sin cos tan asin acos atan exp ln log sqrt abs floor`; names must be separated
+(`u*v` or `u v`, not `uv`). Range and vector components are expressions too, so `0, 2pi` and
+`cos(t), sin(t), 1` work. A syntax error, a wrong component count or an unknown colour returns an
+`invalid-input` diagnostic naming the parameter, and the clip shows as an error clip.
+
+### Several objects in one clip
+
+The flat parameters above hold one object. The `objects` parameter holds a JSON list instead; its
+entries carry the same per-object parameters (`object`, `size`, `height`, `tube_radius`,
+`center_x`, `center_y`, `center_z`, `color`, `color2`, `checkerboard`, `opacity`, `resolution`,
+`mesh`, `rotate_x`, `rotate_y`, `rotate_z`, `x_expr`, `y_expr`, `z_expr`, `u_range`,
+`v_range`) with the same defaults, and every
+entry is optional per field. Colours are `[r, g, b, a]` byte arrays or `#rrggbb` strings, and
+numbers may be given as expressions of `t` (seconds), so `"center_z": "2 sin(t)"` moves without
+keyframes. All listed objects rasterize into one z-buffer with the clip's one camera, its axes
+and its vectors, so nearer surfaces occlude farther ones however the list orders them — a sphere
+inside a torus finally shows through the hole, and axis lines stop crossing objects they pass
+behind. Errors are diagnostics naming the entry: `objects[1].z_expr: ...`. At most 16 objects
+and 64 KiB of JSON.
+
+For example, axes plus a sphere inside a torus in one clip:
+
+```json
+[
+  { "object": "sphere", "size": 0.8, "color": [250, 120, 80, 255] },
+  { "object": "torus", "size": 1.5, "tube_radius": 0.5 }
+]
+```
+
+Translucent surfaces are still drawn without sorting: overlapping `opacity < 1` surfaces blend
+in draw order, not depth order, so their layering can look wrong (an opaque nearest surface
+always wins, and depth-tested lines and vectors blend correctly against it). Per-object fields
+do not appear in the inspector keyframe column; animate them through `t` expressions instead.
+The single-object parameters are ignored while `objects` is non-empty (the inspector hides
+them); deleting the list brings them back.
+
+manim mapping, for the `import-manim` 3D subset (implemented in the importer): a `ThreeDScene`
+imports like any scene; 3D mobjects that are on screen together become one `math-3d` clip with
+an `objects` list (see below), others one clip each, timed exactly like the 2D mobjects
+(`self.add`, `self.play(Create(...))`, `self.wait`).
+
+- `ThreeDAxes(x_range=[a, b, s], ...)` sets `axes = true` and `x_range = "a, b, s"` (likewise y, z;
+  ranges the script omits keep the plugin defaults).
+- `Sphere(radius=r)` sets `object = sphere`, `size = r`; `Cube(side_length=s)` sets
+  `object = cube`, `size = s`; `Torus(major_radius=R, minor_radius=r)` sets `object = torus`,
+  `size = R`, `tube_radius = r` (`minor_radius` defaults to `R / 4`, as in manim);
+  `Dot3D(point=p, radius=r)` sets `object = sphere`, `size = r` (`radius` defaults to `0.08`)
+  at `point`. `Cylinder(radius=r, height=h, direction=d)` (`1`, `2`, `OUT`) and
+  `Cone(base_radius=r, height=h, direction=d)` (`1`, `1`, `OUT`) map to `object = cylinder` /
+  `cone` when aligned with `+z` (any z-axis orientation for cylinders), or `object = parametric`
+  with end/base caps for other directions. As in manim, a cone is placed with its apex at the
+  construction origin (base at `-height * direction`, bbox centre at `-(height/2) * direction`),
+  so `move_to` / `shift` move that centre. `Prism(dimensions=[dx, dy, dz])` (`[3, 2, 1]`) maps
+  to `object = cube` when all three dimensions match, or a closed `object = parametric` box when
+  they differ. `Line3D(start=a, end=b, thickness=t)` (`LEFT`, `RIGHT`, `0.02`) maps to a
+  cylinder along z or a capped `parametric` tube between `start` and `end`, centred on their
+  midpoint.
+  `Arrow3D(start=a, end=b, thickness=t, height=h, base_radius=r)` (`LEFT`, `RIGHT`, `0.02`,
+  `0.3`, `0.08`) emits two `objects` entries (cylinder/tube shaft plus cone tip, counting as two
+  slots toward the 16-object limit; animated `center_*` keyframes do not apply and warn).
+  `move_to` / `shift` go to `center_x/y/z` (including depth: `OUT` and `IN` shift z), and a
+  static `scale` multiplies the mapped sizes. An animated `shift`/`move_to` keyframes
+  `center_x/y/z`.
+- `Surface(lambda u, v: ..., u_range=[...], v_range=[...])` sets `object = parametric` with
+  the three expressions and ranges (3-element `[min, max, step]` ranges are accepted with the
+  step ignored; an unparseable range warns and skips the surface). The lambda body is translated
+  mechanically: `**` becomes `^`, NumPy and `math` function calls lose the module prefix
+  (`sin(u)`), `pow(a, b)` becomes `(a ^ b)`, `PI` and `np.pi` become `pi`, and the lambda's
+  parameters map to `u` and `v` positionally. A construct the expression language cannot express
+  (unknown functions such as `maximum`, conditionals, unknown names, non-finite literals) warns
+  clearly and skips that mobject.
+- `set_camera_orientation(phi=p * DEGREES, theta=q * DEGREES, zoom=z)`,
+  `begin_ambient_camera_rotation(rate=r)` and `stop_ambient_camera_rotation()` are recorded as
+  timed camera events at the scene cursor (angles converted from radians to degrees). Every
+  imported 3D clip starts from the camera state at its entry time (beginning from manim's
+  `ThreeDCamera` default `phi = 0`, `theta = -90`, `zoom = 1`) with `spin = 0`; mid-clip
+  orientation changes become hold keyframes on `phi`, `theta` and `zoom`, and ambient rotation
+  intervals are integrated linearly into `theta` keyframes in each clip's local time so clips
+  that appear at different times stay in phase.
+
+Other 3D mobjects (`ParametricFunction`, ...) and camera options (`gamma` roll,
+`focal_distance`, focus position, `move_camera`) are skipped with one clear warning naming the
+mobject or option; constructor `color` and `opacity` kwargs and `.rotate(...)` on 3D mobjects
+(`rotate_x`/`rotate_y`/`rotate_z`) are not mapped yet.
+`GrowFromCenter` on a 3D mobject approximates to an opacity fade (a transform scale would zoom
+the whole canvas-sized frame).
+
+One clip holds one object by default; the `objects` list above holds several in one shared depth
+buffer. The importer groups the 3D mobjects that are on screen together into one clip with an
+`objects` list, so they occlude each other correctly. A group past the 16-object list limit is
+split into same-camera clips with a warning, and occlusion is then only correct within each clip.
+An axes mobject joins the group only when it is on screen unchanged for the whole clip: a shared
+clip draws its one axes set at full opacity throughout, which no entry expression can reach, so a
+fading or partial-span axes mobject (and a second axes set) keeps its own clip. A mobject whose
+keyframes one entry cannot express — an eased (`rate_func=smooth`) or stacked fade, animated
+`center_x`/`center_y`/`center_z` — keeps the old one-clip-per-mobject output and gets a warning
+naming it, but only when another groupable 3D mobject is on screen at the same time: mobjects that
+share with nobody keep their own clips silently, exactly as a scene with a single 3D mobject
+imports unchanged. Linear fades and on-screen windows are exact inside an entry, because the
+plugin clamps per-object numbers (including `opacity`) to their schema range on every frame;
+windows that meet a fade are clamped to 1 (`min` via `abs`), since the plugin clamps the finished
+expression's value, not its factors.
+
+Known limits: translucent surfaces show only their nearest layer (no depth sorting), and
+there is no `gamma` (camera roll) or lighting control. Cost scales with
+the canvas and `quality`: a 1920x1080 frame of a resolution-96 surface fits the default sandbox
+budget.
+
 ## Building an `.amplugin`
 
 Each first-party plugin is its own standalone Cargo workspace (it has an empty
@@ -828,7 +1099,7 @@ Pixel-effect calls use a frame-scaled budget (`SandboxLimits`):
 
 | Limit | Default |
 | --- | --- |
-| Frame size | 16 Mpx (`max_effect_pixels`); larger frames are rejected before any plugin code runs |
+| Frame size | 32 Mpx (`max_effect_pixels`); larger frames are rejected before any plugin code runs |
 | Memory | 64 MiB + 48 bytes per pixel, capped at 1 GiB (`effect_memory_bytes`) |
 | Fuel | `fuel_per_call` + 4,096 per pixel (`effect_fuel_per_pixel`) |
 | Epoch deadline | 1,000 ticks → ~10 s backstop (`effect_epoch_deadline_ticks`) |
@@ -865,6 +1136,19 @@ Importer calls (API 1.1) use their own budget (`SandboxLimits`):
 Animation-preset `generate` calls use the default per-call budget and may return at most
 1,000 keys in total (`max_preset_keys`).
 
+Raster-source calls (API 1.4) use a canvas-scaled budget (`SandboxLimits`):
+
+| Limit | Default |
+| --- | --- |
+| Canvas size | 32 Mpx (`max_raster_pixels`); larger canvases are rejected before any plugin code runs |
+| Memory | 64 MiB + 48 bytes per requested pixel, capped at 1 GiB (`raster_memory_bytes`) |
+| Fuel | `fuel_per_call` + 4,096 per requested pixel (`raster_fuel_per_pixel`) |
+| Epoch deadline | 1,000 ticks → ~10 s backstop (`raster_epoch_deadline_ticks`) |
+| `read-asset` (1.5) | 64 MiB per asset (`max_asset_read_bytes`), 128 MiB in total (`max_asset_read_total_bytes`), 16 reads (`max_asset_reads`) per call; each byte read adds 1,024 fuel (`asset_read_fuel_per_byte`) and 2 bytes of memory headroom |
+
+A trap, limit violation, malformed frame or `Err` result resolves the clip to
+`ClipKind::Error`: preview shows the error placeholder and export fails naming the clip.
+
 Guests can call `host::limits()` to read configured policy. Keys match the
 `SandboxLimits` fields below with underscores replaced by hyphens; memory values
 are bytes, fuel is Wasmtime instruction fuel, and epoch deadlines are ticker
@@ -879,7 +1163,10 @@ separately the most audio effects, one plugin may list; a longer listing is reje
 and since 1.1 `max-import-source-bytes`, `import-memory-bytes`,
 `import-fuel-per-byte`, `import-epoch-deadline-ticks`, `max-import-output-bytes`,
 `max-import-commands`, `max-sibling-file-bytes`, `max-sibling-total-bytes`,
-`max-sibling-files` and `max-preset-keys`.
+`max-sibling-files` and `max-preset-keys`, since 1.4 `max-raster-pixels`,
+`raster-memory-bytes`, `raster-fuel-per-pixel` and `raster-epoch-deadline-ticks`, and since
+1.5 `max-asset-read-bytes`, `max-asset-read-total-bytes`, `max-asset-reads` and
+`asset-read-fuel-per-byte`.
 `max-effects-per-plugin` was added after the 1.0.0 freeze as a minor-compatible key, so a
 host older than that omits it: treat any missing key as "not reported", never as unlimited.
 Limits may be lower in a custom host. Unknown keys must be ignored; a missing
@@ -924,7 +1211,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-wit-bindgen = "0.63.0"
+wit-bindgen = "0.64.0"
 
 [workspace]
 ```
@@ -1236,17 +1523,20 @@ scale with it. Normalized shapes remain static unless their parameters are keyfr
 `[{"MoveTo":[0,0]},{"QuadTo":[[0.5,1],[1,0]]},"Close"]`.
 `CurveTo` carries three points (two controls and endpoint).
 
-All first-party components and the example are built against ABI 1.3.0 and declare
+All first-party components and the `hello` example are built against ABI 1.5.0 and declare
 `api_version = "1.2.0"` except the text plugin, which declares `"1.3.0"` (it imports the glyph
-layout). A package only needs the ABI of the newest world it uses: the host resolves a 1.x
-component's imports on the major version, so a plain source plugin built with the 1.3 WIT
+layout). The `orbit-sphere` example and `math-3d` declare `"1.4.0"` (the raster-source world), and the
+`gltf-viewer` example declares `"1.5.0"` with the `asset-read` capability. A package only needs the ABI of the newest world it uses: the host resolves a 1.x
+component's imports on the major version, so a plain source plugin built with the 1.4 WIT
 still declares the older minor and keeps loading on a 1.2 host. LaTeX selects
 `colored-source-plugin` and text `text-layout-source-plugin`; other source plugins retain
 `source-plugin`. Plugin versions: animations 1.2.0, audio-basic 1.2.0, effects-basic 1.1.0
-(the clipped slide), graph 1.5.0, import-manim 1.0.0, latex 1.3.0 (per-path inline color,
-normalized sizing, strict validation and preserved glyph holes), shapes 1.1.0, text 1.4.1
+(the clipped slide), graph 1.5.0, import-manim 1.1.0 (on-screen 3D mobjects grouped into one
+shared-depth clip), latex 1.3.0 (per-path inline color,
+normalized sizing, strict validation and preserved glyph holes), math-3d 1.3.0 (several objects
+in one shared depth buffer, opt-in axis tick labels, per-object `rotate_x`/`rotate_y`/`rotate_z`), shapes 1.1.0, text 1.4.1
 (per-character slide, weighted and Inter text, word highlight that keeps the spaces), trap 1.0.0
-and the example 1.0.0. The frozen 1.0
+and the examples 1.0.0. The frozen 1.0
 fixture and the explicit 0.2.x adapter retain older binaries; 0.1 packages are rejected.
 `plugins/examples/hello` demonstrates a canvas-coordinate scene. Install the WASI
 target and use `scripts/build-plugins.sh` to package all first-party components.
@@ -1301,8 +1591,10 @@ endpoint follows the same curve. Sampling
 uses 256 base intervals with at most four subdivision levels; nonfinite
 evaluations or unresolved discontinuities break the path.
 This remains plugin data and needs no project schema change.
-The [showcase builders](https://github.com/AniMathIO/AniMathIO/blob/v2.3.0/examples/showcase/README.md) exercise this with a unit
-circle, independent function-chart axes and a subdued grid.
+The [showcase builders](https://github.com/AniMathIO/AniMathIO/blob/main/examples/showcase/README.md) exercise this with a unit
+circle, independent function-chart axes and a subdued grid. The
+[feature gallery](https://github.com/AniMathIO/AniMathIO/blob/main/examples/feature-gallery/README.md) includes a sine plot
+with tick labels and editable examples of the other first-party plugins.
 
 Function plots are clipped to the graph viewport. Adaptive subdivision breaks
 intervals that cannot resolve a discontinuity, so poles are not connected across
