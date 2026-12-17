@@ -92,8 +92,13 @@ A sphere inside a torus in one clip:
 ```
 
 While the list holds an entry, the inspector hides the single-object fields; clearing the list
-brings them back. Per-object fields are not keyframeable in the editor — animate them through
-`t` expressions.
+brings them back. Per-object fields have no keyframes of their own. Animate them through `t`
+expressions, or write one of the controls `k1` to `k4` (new in 2.14.0) where the moving number goes
+and keyframe that control: `"center_x": "k1"` slides one object. The same works in the parametric
+expressions, ranges and vectors.
+
+Translucent objects (`opacity` below 1, or a colour with alpha) are drawn after the opaque ones, from
+back to front, so everything behind them shows through (since 2.14.0).
 
 ## Your first 3D scene
 
@@ -220,9 +225,10 @@ scene with a single 3D mobject imports unchanged.
 
 What does not map comes back as one clear warning naming the mobject or option: `ParametricFunction`,
 camera roll (`gamma`), `focal_distance`, focus position and `move_camera`;
-constructor `color`/`opacity` kwargs on 3D primitives are not mapped (as for
-`Sphere`/`Cube` before), and imported surfaces ignore colour, opacity
-and `resolution` kwargs. Run the import and read the warnings list — it tells you exactly what to
+stroke arguments, colour method calls such as `set_color`, and `.rotate(...)` on 3D shapes are not
+mapped. Since 2.14.0, shapes are filled the way Manim draws them, with its checkerboard colours,
+`fill_color`, `fill_opacity` and `resolution`; the details are in the [plugin reference](./plugins).
+Run the import and read the warnings list — it tells you exactly what to
 add back by hand.
 
 The start screen's **Import Manim**, `animathio-cli import-manim` ([CLI](./cli)) and the MCP
@@ -248,9 +254,8 @@ The current list lives in
 [issue #291](https://github.com/AniMathIO/AniMathIO/issues/291) under **3D (new in 2.5.0)**. In short:
 
 - Imported manim 3D scenes: `ParametricFunction` and `move_camera` are not mapped yet
-  (each comes back as a clear warning), constructor `color`/`opacity` kwargs on 3D primitives are not
-  mapped (as for `Sphere`/`Cube` before), camera roll and
-  `focal_distance` are skipped, and imported surfaces ignore colour/opacity/`resolution` kwargs.
+  (each comes back as a clear warning), and camera roll, `focal_distance`, stroke arguments and
+  `.rotate(...)` on 3D shapes are skipped.
   The camera itself is timed since 2.5.1 (see above); `Cylinder`, `Cone`, `Prism`, `Dot3D`, `Line3D`
   and `Arrow3D` map since 2.8.0 (see above).
 - An imported `Arrow3D` always uses a two-entry `objects` list (shaft + cone tip, since 2.8.0), so
@@ -260,10 +265,8 @@ The current list lives in
   when it is behind in 3D — put objects that must occlude each other in one clip, where the
   `objects` list depth-tests them together (new in 2.6.0); separate clips still share
   no depth with each other (#446).
-- Translucent surfaces still blend in draw order, not depth order; axis tick number labels are
-  opt-in (`axis_labels`, new in 2.9.0) and off by default; per-object fields and the expressions,
-  ranges and vectors cannot be keyframed in the editor —
-  they animate through `t` and `spin` instead.
+- Where two translucent surfaces cut through each other, the colours near the cut can be off by one
+  layer. Axis tick number labels are opt-in (`axis_labels`, new in 2.9.0) and off by default.
 - Imported manim 3D scenes group on-screen 3D mobjects into one shared-depth clip (new in 2.7.0,
   see above); a split group still shares no depth across its clips, so occlusion across two clips of
   one group stays painter's-order (warned at import), and eased or stacked fades, animated centres
