@@ -895,7 +895,7 @@ Two examples use it. Neither is shipped as a bundle:
 
 ## First-party 3D: `plugins/math-3d`
 
-`org.animathio.math-3d` (1.3.0, `api_version = "1.4.0"`) is the shipped raster-source plugin for
+`org.animathio.math-3d` (1.4.0, `api_version = "1.4.0"`) is the shipped raster-source plugin for
 3D math scenes: one or several solids or parametric surfaces sharing one depth buffer, 3D axes
 and vectors from the origin, seen through a keyframeable orbit camera. It rasterizes z-buffered
 triangles in the sandbox (Gouraud lighting with manim's default light position, two-sided
@@ -933,13 +933,25 @@ manim's conventions: z is up and the frame is 8 units tall at `zoom = 1` (like m
 | `vector_scale` | number 0..1 (1) | Scales every vector, so keyframing it 0 to 1 grows the arrows. |
 | `quality` | enum (`standard`) | `draft` (no supersampling), `standard` (2x2) or `high` (3x3 up to 1 Mpx, else 2x2). |
 | `rotate_x`, `rotate_y`, `rotate_z` | number, deg (0) | Per-object rotation about its own centre, applied X then Y then Z before translating to `center_x/y/z` (appended after `quality` in the schema; axes and vectors do not rotate). |
+| `k1`, `k2`, `k3`, `k4` | number (0) | Free controls with no effect of their own: expressions read them by name, so keyframing one animates whatever uses it. See below. |
 
 All number, colour and bool parameters are keyframeable. Expressions accept `+ - * / ^`,
-parentheses, implicit multiplication (`2u`, `0.5 sin(u)`), the constants `pi` and `e` and the
+parentheses, implicit multiplication (`2u`, `0.5 sin(u)`), the controls `k1` to `k4`, the constants `pi` and `e` and the
 functions `sin cos tan asin acos atan exp ln log sqrt abs floor`; names must be separated
 (`u*v` or `u v`, not `uv`). Range and vector components are expressions too, so `0, 2pi` and
 `cos(t), sin(t), 1` work. A syntax error, a wrong component count or an unknown colour returns an
 `invalid-input` diagnostic naming the parameter, and the clip shows as an error clip.
+
+### Keyframing through the controls
+
+Text parameters and the fields inside `objects` have no keyframe diamonds of their own. Write
+`k1`, `k2`, `k3` or `k4` where the moving number goes, then keyframe that control like any other
+number (its diamond in the inspector, or the MCP `add_keyframe` tool), with the same
+interpolation choices. For example `"center_x": "k1"` slides one object of an `objects` list,
+`"z_expr": "k2 sin(u)"` grows a surface, `u_range = "0, k3"` draws it on and `vectors =
+"k1, 1, 0"` moves a vector's tip. One control can drive several places (`"rotate_z": "90 k4"`
+on two objects turns both). A control is 0 until it is set, so dividing by one needs a value
+first.
 
 ### Several objects in one clip
 
@@ -949,8 +961,9 @@ entries carry the same per-object parameters (`object`, `size`, `height`, `tube_
 `mesh`, `rotate_x`, `rotate_y`, `rotate_z`, `x_expr`, `y_expr`, `z_expr`, `u_range`,
 `v_range`) with the same defaults, and every
 entry is optional per field. Colours are `[r, g, b, a]` byte arrays or `#rrggbb` strings, and
-numbers may be given as expressions of `t` (seconds), so `"center_z": "2 sin(t)"` moves without
-keyframes. All listed objects rasterize into one z-buffer with the clip's one camera, its axes
+numbers may be given as expressions of `t` (seconds) and the controls, so
+`"center_z": "2 sin(t)"` moves without keyframes and `"center_z": "k1"` follows keyframes on
+`k1`. All listed objects rasterize into one z-buffer with the clip's one camera, its axes
 and its vectors, so nearer surfaces occlude farther ones however the list orders them — a sphere
 inside a torus finally shows through the hole, and axis lines stop crossing objects they pass
 behind. Errors are diagnostics naming the entry: `objects[1].z_expr: ...`. At most 16 objects
@@ -965,10 +978,12 @@ For example, axes plus a sphere inside a torus in one clip:
 ]
 ```
 
-Translucent surfaces are still drawn without sorting: overlapping `opacity < 1` surfaces blend
-in draw order, not depth order, so their layering can look wrong (an opaque nearest surface
-always wins, and depth-tested lines and vectors blend correctly against it). Per-object fields
-do not appear in the inspector keyframe column; animate them through `t` expressions instead.
+Translucent surfaces (`opacity < 1`, or a colour with alpha) are drawn after everything opaque
+and blended back to front, so every layer behind another shows through, whatever order the list
+holds them in. Triangles sort whole: where translucent surfaces cut through each other the
+blending near the cut can be off by one layer. Per-object fields
+do not appear in the inspector keyframe column; animate them through `t` expressions or the
+controls above.
 The single-object parameters are ignored while `objects` is non-empty (the inspector hides
 them); deleting the list brings them back.
 
@@ -1018,8 +1033,24 @@ an `objects` list (see below), others one clip each, timed exactly like the 2D m
 
 Other 3D mobjects (`ParametricFunction`, ...) and camera options (`gamma` roll,
 `focal_distance`, focus position, `move_camera`) are skipped with one clear warning naming the
-mobject or option; constructor `color` and `opacity` kwargs and `.rotate(...)` on 3D mobjects
-(`rotate_x`/`rotate_y`/`rotate_z`) are not mapped yet.
+mobject or option; `.rotate(...)` on 3D mobjects (`rotate_x`/`rotate_y`/`rotate_z`) is not
+mapped yet.
+
+Shapes are filled as Manim draws them:
+
+- `Sphere`, `Torus`, `Surface`, `Cylinder` and `Line3D` keep Manim's BLUE_D / BLUE_E checkerboard.
+  `checkerboard_colors=[a, b]` changes it (the first two colours are used) and
+  `checkerboard_colors=False` gives a solid `fill_color`. `Cone` is solid unless it is given
+  `checkerboard_colors`.
+- `Cube` and `Prism` are a solid `fill_color` (BLUE) at `fill_opacity` 0.75.
+- `Dot3D` and `Arrow3D` take `color` (white), as does `Line3D` when it is given one. On the
+  other classes Manim's `color` does not change the fill, so it only warns.
+- `fill_opacity` goes into the colours' alpha, which leaves an entry's `opacity` for fades.
+- `resolution` sets the plugin's single `resolution`: the finer of Manim's two counts (halved
+  around spheres, tori, cylinders and cones, which the plugin doubles).
+
+Stroke arguments and colour method calls (`set_color`, `set_fill`, `set_opacity`) are not
+mapped.
 `GrowFromCenter` on a 3D mobject approximates to an opacity fade (a transform scale would zoom
 the whole canvas-sized frame).
 
@@ -1142,7 +1173,7 @@ Raster-source calls (API 1.4) use a canvas-scaled budget (`SandboxLimits`):
 | --- | --- |
 | Canvas size | 32 Mpx (`max_raster_pixels`); larger canvases are rejected before any plugin code runs |
 | Memory | 64 MiB + 48 bytes per requested pixel, capped at 1 GiB (`raster_memory_bytes`) |
-| Fuel | `fuel_per_call` + 4,096 per requested pixel (`raster_fuel_per_pixel`) |
+| Fuel | `fuel_per_call` + 8,192 per requested pixel (`raster_fuel_per_pixel`) |
 | Epoch deadline | 1,000 ticks → ~10 s backstop (`raster_epoch_deadline_ticks`) |
 | `read-asset` (1.5) | 64 MiB per asset (`max_asset_read_bytes`), 128 MiB in total (`max_asset_read_total_bytes`), 16 reads (`max_asset_reads`) per call; each byte read adds 1,024 fuel (`asset_read_fuel_per_byte`) and 2 bytes of memory headroom |
 
@@ -1531,10 +1562,11 @@ component's imports on the major version, so a plain source plugin built with th
 still declares the older minor and keeps loading on a 1.2 host. LaTeX selects
 `colored-source-plugin` and text `text-layout-source-plugin`; other source plugins retain
 `source-plugin`. Plugin versions: animations 1.2.0, audio-basic 1.2.0, effects-basic 1.1.0
-(the clipped slide), graph 1.5.0, import-manim 1.1.0 (on-screen 3D mobjects grouped into one
-shared-depth clip), latex 1.3.0 (per-path inline color,
-normalized sizing, strict validation and preserved glyph holes), math-3d 1.3.0 (several objects
-in one shared depth buffer, opt-in axis tick labels, per-object `rotate_x`/`rotate_y`/`rotate_z`), shapes 1.1.0, text 1.4.1
+(the clipped slide), graph 1.5.0, import-manim 1.2.0 (on-screen 3D mobjects grouped into one
+shared-depth clip, 3D fill colours, opacity and resolution), latex 1.3.0 (per-path inline color,
+normalized sizing, strict validation and preserved glyph holes), math-3d 1.4.0 (several objects
+in one shared depth buffer, opt-in axis tick labels, per-object `rotate_x`/`rotate_y`/`rotate_z`,
+keyframeable `k1`..`k4` controls), shapes 1.1.0, text 1.4.1
 (per-character slide, weighted and Inter text, word highlight that keeps the spaces), trap 1.0.0
 and the examples 1.0.0. The frozen 1.0
 fixture and the explicit 0.2.x adapter retain older binaries; 0.1 packages are rejected.
